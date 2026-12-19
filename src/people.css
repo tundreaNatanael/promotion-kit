@@ -774,3 +774,18 @@ label.target-chip {
   background: var(--gold-soft);
   font-size: 0.92rem;
 }
+
+.kit-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.btn-hero-outline {
+  background: transparent;
+  border-color: rgb(255 255 255 / 55%);
+  color: var(--white);
+}
+.btn-hero-outline:hover {
+  border-color: var(--gold);
+  background: rgb(255 255 255 / 8%);
+}

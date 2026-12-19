@@ -317,11 +317,16 @@ export function KitPage() {
           <p className="eyebrow">Supporter kit</p>
           <h1>{kit.campaign.name}</h1>
           <p className="kit-message">{kit.campaign.message}</p>
-          {kit.campaign.link && (
-            <a className="btn btn-gold" href={kit.campaign.link} target="_blank" rel="noreferrer">
-              Visit the campaign page
-            </a>
-          )}
+          <div className="kit-hero-actions">
+            {kit.campaign.link && (
+              <a className="btn btn-gold" href={kit.campaign.link} target="_blank" rel="noreferrer">
+                Visit the campaign page
+              </a>
+            )}
+            <Link className="btn btn-hero-outline" to="/join">
+              Brand ambassador? Share in one click
+            </Link>
+          </div>
         </div>
       </header>
 
