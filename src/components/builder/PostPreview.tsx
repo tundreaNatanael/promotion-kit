@@ -313,16 +313,21 @@ const MOCKS: Record<Network, (p: MockProps) => ReactNode> = {
 
 // --- The panel ------------------------------------------------------------------
 
-/** The link card for one network's text: networks build it from the first link, when there is no upload. */
+/**
+ * The link card for one network's text: networks build it from the first link. An uploaded image
+ * is the card's picture and the card keeps the page's title and description; an uploaded video
+ * can't be a card picture, so it replaces the card.
+ */
 function cardFor(text: string, media: PostMedia | null, link: PostLink | null, linkBusy: boolean): CardInfo | null {
-  if (media) return null;
+  if (media?.type === 'video') return null;
   const first = findUrls(text)[0]?.url;
   if (!first) return null;
   const host = hostOf(first);
+  const upload = media?.url ?? null;
   if (link?.url === first) {
-    return { host, title: link.title ?? link.site ?? host, description: link.description, image: link.image, loading: false };
+    return { host, title: link.title ?? link.site ?? host, description: link.description, image: upload ?? link.image, loading: false };
   }
-  return { host, title: host, description: null, image: null, loading: linkBusy };
+  return { host, title: host, description: null, image: upload, loading: linkBusy };
 }
 
 interface Props {

@@ -13,6 +13,7 @@ import {
   pickMedias,
   postLinkUrl,
   postVisual,
+  removeUrl,
   sniffMedia,
   type PostContent,
 } from '../worker/posts';
@@ -74,6 +75,41 @@ describe('findUrls and postLinkUrl', () => {
   it('looks through the networks in order when customised', () => {
     const p = post({ per_network: true, caption: 'No link here.', captions: { x: 'See https://example.org/x' } });
     expect(postLinkUrl(p)).toBe('https://example.org/x');
+  });
+});
+
+describe('removeUrl', () => {
+  const url = 'https://example.org/a';
+
+  it('keeps the text and drops the address', () => {
+    expect(removeUrl(`Join us! ${url}`, url)).toBe('Join us!');
+    expect(removeUrl(`See ${url} for more`, url)).toBe('See for more');
+  });
+
+  it('closes the gap before sentence punctuation', () => {
+    expect(removeUrl(`Read ${url}. Then talk.`, url)).toBe('Read. Then talk.');
+  });
+
+  it('removes the blank lines an address on its own line leaves', () => {
+    expect(removeUrl(`Hello\n\n${url}\n\nBye`, url)).toBe('Hello\n\nBye');
+  });
+
+  it('removes every copy and leaves other links alone', () => {
+    expect(removeUrl(`a ${url} b ${url}`, url)).toBe('a b');
+    expect(removeUrl(`${url} and https://example.org/b`, url)).toBe('and https://example.org/b');
+  });
+
+  it('returns a text without the address exactly as it was', () => {
+    expect(removeUrl('Two  spaces,\n\n\nand gaps. ', url)).toBe('Two  spaces,\n\n\nand gaps. ');
+  });
+
+  it('can leave nothing', () => {
+    expect(removeUrl(url, url)).toBe('');
+  });
+
+  it('takes out the link a post is about, so the post has no link any more', () => {
+    const p = post({ caption: `Care at home matters ${url}` });
+    expect(postLinkUrl({ ...p, caption: removeUrl(p.caption, postLinkUrl(p)!) })).toBeNull();
   });
 });
 

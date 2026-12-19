@@ -76,6 +76,8 @@ interface Props {
   /** `shared` true: the network goes back to the shared image or video. */
   onRemoveMedia: (network: Network | null, shared?: boolean) => Promise<void>;
   onRefreshLink: () => void;
+  /** The X on the link card: the link and its card go, the text stays. */
+  onRemoveLink: () => void;
   onOpenLibrary: () => void;
 }
 
@@ -327,7 +329,10 @@ export function PostCard(props: Props) {
     );
   }
 
-  const linkShown = !media && (post.link || linkBusy);
+  // An uploaded image is the link card's picture: the card keeps the page's title and description.
+  // A video can't be a card picture, so it still takes the card's place.
+  const linkShown = Boolean(post.link || linkBusy) && media?.type !== 'video';
+  const cardImage = linkShown && media?.type === 'image' ? media : null;
 
   return (
     <article {...shell} className={`${classes} post-open`}>
@@ -452,7 +457,7 @@ export function PostCard(props: Props) {
             </div>
           </div>
 
-          {media && (
+          {media && !cardImage && (
             <div className="ed-media">
               <div className="ed-thumb">
                 <Thumb media={media} />
@@ -495,13 +500,27 @@ export function PostCard(props: Props) {
 
           {linkShown && (
             <div className="ed-meta">
-              {post.link?.image ? (
-                <img className="ed-meta-img" src={post.link.image} alt="" />
-              ) : (
-                <span className="ed-meta-img is-blank">
-                  <Icon name="link" size={22} />
-                </span>
-              )}
+              <div className="ed-meta-pic">
+                {cardImage || post.link?.image ? (
+                  <img className="ed-meta-img" src={cardImage?.url ?? post.link?.image ?? ''} alt="" />
+                ) : (
+                  <span className="ed-meta-img is-blank">
+                    <Icon name="link" size={22} />
+                  </span>
+                )}
+                {cardImage && !locked && (
+                  <button
+                    type="button"
+                    className="ed-remove"
+                    onClick={() => void withMedia(() => props.onRemoveMedia(network))}
+                    disabled={mediaBusy}
+                    aria-label={where ? `Remove the image on ${where}` : 'Remove the image'}
+                    title="Remove your image"
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                )}
+              </div>
               <div className="ed-meta-info">
                 {linkBusy || !post.link ? (
                   <p className="muted">Reading the linked page…</p>
@@ -514,11 +533,25 @@ export function PostCard(props: Props) {
                     {post.link.description && <p className="ed-meta-desc">{post.link.description}</p>}
                   </>
                 )}
+                {cardImage && <p className="small muted">Your image replaces the page's picture.</p>}
+                {cardImage && where && <p className="small">{ownMedia ? `Only ${where} gets this image.` : `Upload another to give ${where} its own.`}</p>}
+                {cardImage && ownMedia && !locked && (
+                  <button type="button" className="text-btn" onClick={() => void withMedia(() => props.onRemoveMedia(network, true))} disabled={mediaBusy}>
+                    Use the shared image
+                  </button>
+                )}
               </div>
-              {!locked && !linkBusy && (
-                <button type="button" className="icon-btn" onClick={props.onRefreshLink} aria-label="Read the linked page again" data-tip="Read the page again">
-                  <Icon name="refresh" size={16} />
-                </button>
+              {!locked && (
+                <div className="ed-meta-actions">
+                  {!linkBusy && (
+                    <button type="button" className="icon-btn" onClick={props.onRefreshLink} aria-label="Read the linked page again" data-tip="Read the page again">
+                      <Icon name="refresh" size={16} />
+                    </button>
+                  )}
+                  <button type="button" className="icon-btn" onClick={props.onRemoveLink} aria-label="Remove the link" data-tip="Remove the link">
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
               )}
             </div>
           )}

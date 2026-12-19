@@ -198,6 +198,28 @@ export function postLinkUrl(post: PostTexts): string | null {
   return null;
 }
 
+/**
+ * The text without every copy of one web address, for taking a link out of a post and keeping
+ * what was written around it. The space before a full stop or comma that now follows the gap
+ * goes too, and so do the blank lines the address leaves. A text without the address is returned as it is.
+ */
+export function removeUrl(text: string, url: string): string {
+  let out = '';
+  let from = 0;
+  let removed = false;
+  for (const found of findUrls(text)) {
+    if (found.url !== url) continue;
+    const end = found.index + found.url.length;
+    const before = text.slice(from, found.index);
+    out += /^[.,;:!?]/.test(text.slice(end)) ? before.replace(/[ \t]+$/, '') : before;
+    from = end;
+    removed = true;
+  }
+  if (!removed) return text;
+  out += text.slice(from);
+  return out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 /** X counts every link as this many characters, whatever its real length. */
 const X_LINK_LENGTH = 23;
 

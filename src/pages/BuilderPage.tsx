@@ -13,7 +13,7 @@ import { Icon } from '../components/builder/icons';
 import { KitLibrary } from '../components/builder/KitLibrary';
 import { PostCard, scopeOf, type PostPatch, type Reorder, type Scope } from '../components/builder/PostCard';
 import { PreviewPanel } from '../components/builder/PostPreview';
-import { checkPost, MAX_POSTS, NETWORK_SPEC, postLinkUrl, type CampaignPost, type Network } from '../../worker/posts';
+import { checkPost, MAX_POSTS, NETWORK_SPEC, postLinkUrl, removeUrl, type CampaignPost, type Network } from '../../worker/posts';
 import '../builder.css';
 
 const SAVE_DELAY_MS = 700;
@@ -198,7 +198,9 @@ export function BuilderPage() {
       const post = postsRef.current.find((p) => p.id === id);
       if (!post) return;
       const wanted = postLinkUrl(post);
-      if (!force && (wanted === (post.link?.url ?? null) || wanted === job.tried)) return;
+      // `tried` only stops an address that failed from being asked for again; a text with no link
+      // (wanted is null) must still clear the card, or removing the address leaves the card behind.
+      if (!force && (wanted === (post.link?.url ?? null) || (wanted !== null && wanted === job.tried))) return;
 
       job.running = true;
       job.tried = wanted;
@@ -252,6 +254,25 @@ export function BuilderPage() {
     queueSave(id);
     const post = postsRef.current.find((p) => p.id === id);
     if (post && postLinkUrl(post) !== (post.link?.url ?? null)) queueLink(id, pasted);
+  }
+
+  /**
+   * The X on a link card. A post's link is the first address in its text, so taking the link out
+   * means taking that address out of the text (shared and per network) and clearing the card.
+   * The rest of the text, and any uploaded image or video, stay.
+   */
+  function removeLink(id: number) {
+    const post = postsRef.current.find((p) => p.id === id);
+    if (!post) return;
+    const url = postLinkUrl(post);
+    if (!url) {
+      // Only a card is left, with no address in the text: clear it.
+      void runLink(id, true);
+      return;
+    }
+    const captions: CampaignPost['captions'] = {};
+    for (const [network, text] of Object.entries(post.captions) as [Network, string][]) captions[network] = removeUrl(text, url);
+    change(id, { caption: removeUrl(post.caption, url), captions }, true);
   }
 
   async function act(run: () => Promise<void>) {
@@ -532,6 +553,7 @@ export function BuilderPage() {
                   onUpload={(file, network) => upload(post.id, file, network)}
                   onRemoveMedia={(network, shared) => removeMedia(post.id, network, shared)}
                   onRefreshLink={() => void runLink(post.id, true)}
+                  onRemoveLink={() => removeLink(post.id)}
                   onOpenLibrary={() => {
                     setActiveId(post.id);
                     openPanel('library');

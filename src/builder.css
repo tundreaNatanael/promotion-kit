@@ -739,6 +739,21 @@ a.fact:hover {
   place-items: center;
   color: var(--plum);
 }
+/* The card's picture, with the X that puts the page's own picture back. */
+.ed-meta-pic {
+  position: relative;
+  flex: none;
+  line-height: 0;
+}
+.ed-meta-pic:hover .ed-remove {
+  opacity: 1;
+}
+/* Read again, and remove the link. */
+.ed-meta-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
 .ed-meta-info {
   display: flex;
   flex: 1;
