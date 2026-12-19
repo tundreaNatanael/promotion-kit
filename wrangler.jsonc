@@ -17,13 +17,13 @@
     "run_worker_first": ["/api/*", "/media/*"]
   },
 
-  // D1. database_id is a placeholder for local development: replace it with the id
-  // printed by `wrangler d1 create promotion-kit` in the Wrangler session.
+  // D1. database_id is the remote database created by `wrangler d1 create promotion-kit`
+  // in the personal account. Local development still uses the local copy.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "promotion-kit",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "c88f395e-2f57-4177-9350-ab99504f6264",
       "migrations_dir": "migrations"
     }
   ],
