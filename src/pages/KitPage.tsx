@@ -2,7 +2,7 @@
 // One-tap sharing, caption rotation per visit and tap tracking come in Sprint 2.
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   api,
   isSample,
@@ -62,6 +62,46 @@ function DownloadButton({ url, name, label = 'Download image' }: { url: string; 
 }
 
 const POSTS_SECTION = 'Posts by network';
+
+/** Brand ambassadors: sign up once, connect their accounts, and share every post in one click (/app). */
+function AmbassadorCard({ compact = false }: { compact?: boolean }) {
+  if (compact) {
+    return (
+      <p className="ambassador-line">
+        <strong>Brand ambassador?</strong> Skip the copying: <Link to="/join">join</Link> or <Link to="/signin?next=/app">sign in</Link> and share
+        each post to all your accounts with one click.
+      </p>
+    );
+  }
+  return (
+    <section className="ambassador-card" aria-labelledby="ambassadors">
+      <div className="ambassador-head">
+        <p className="eyebrow">For brand ambassadors</p>
+        <h2 id="ambassadors">Share everything with one click</h2>
+        <p>
+          Connect your Facebook Page, Instagram, X and Threads once. Then every post in this kit goes to all of them with one click, each
+          with the right text and picture for that network.
+        </p>
+        <ul className="ambassador-nets" aria-label="Networks">
+          {(['facebook', 'instagram', 'x', 'threads'] as const).map((n) => (
+            <li key={n}>
+              <NetworkIcon network={n} size={22} />
+              {NETWORK_SPEC[n].label}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="kit-actions">
+        <Link className="btn btn-primary" to="/join">
+          Join as an ambassador
+        </Link>
+        <Link className="btn" to="/signin?next=/app">
+          I already have an account
+        </Link>
+      </div>
+    </section>
+  );
+}
 
 /** A post from the post builder: its text and its image or video, for each network. */
 function BuilderPost({ post, index }: { post: PublicPost; index: number }) {
@@ -295,11 +335,13 @@ export function KitPage() {
 
       <main className="kit-main">
         {(isSample(kit.campaign.name) || isSample(kit.campaign.message)) && <SampleBanner />}
+        <AmbassadorCard />
         {before.map(section)}
         {kit.posts.length > 0 && (
           <section id={slug(POSTS_SECTION)} className="kit-section-public">
             <h2>{POSTS_SECTION}</h2>
             <p className="muted">Posts made for each network. Copy the text, save the image or video, and post it as your own.</p>
+            <AmbassadorCard compact />
             <div className="stack">
               {kit.posts.map((post, i) => (
                 <BuilderPost key={post.id} post={post} index={i} />

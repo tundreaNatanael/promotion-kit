@@ -734,3 +734,43 @@ label.target-chip {
 .check:has(.block) input {
   margin-top: 2px;
 }
+
+/* Kit page: the way in for brand ambassadors */
+.ambassador-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--gold-soft);
+  border: 1px solid #f2d48f;
+}
+.ambassador-card h2 {
+  margin: 2px 0 6px;
+  font-size: 1.25rem;
+}
+.ambassador-card .eyebrow {
+  color: var(--warn);
+}
+.ambassador-nets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.ambassador-nets li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.ambassador-line {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--gold-soft);
+  font-size: 0.92rem;
+}
