@@ -4,6 +4,7 @@
 import { handleApi } from './api';
 
 export { GenerateKitWorkflow } from './generate/workflow';
+export { SharePostWorkflow } from './social/publish';
 
 /** Stored files: the kit's rendered PNGs, and the images and videos of builder posts. */
 const MEDIA_KEY = /^(?:kits\/\d+\/[\w-]+\.png|posts\/\d+\/[\w-]+\.(?:png|jpg|webp|gif|mp4|mov|webm))$/;

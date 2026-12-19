@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { verifyPassword } from './auth/password';
-import { currentAdmin, endSession, startSession } from './auth/session';
+import { currentAdmin, currentMember, endSession, startSession } from './auth/session';
 import {
   approvedStats,
   campaignLink,
@@ -23,7 +23,9 @@ import {
 import { itemTexts } from './generate/formats';
 import { checkTexts, finalizeText, statsQuoted } from './generate/guardrail';
 import { startGeneration } from './generate/workflow';
-import { HttpError, intParam, json, readJson, Router, type RouteContext } from './http';
+import { HttpError, intParam, json, parseWith, readJson, Router, type RouteContext } from './http';
+import { addMemberRoutes } from './members-api';
+import { addPeopleRoutes } from './people-api';
 import { deleteKitImages, IMAGE_FORMATS, renderItemImage } from './images/item-image';
 import { copyMedia, deleteMedia, storeBytes, storeUpload } from './images/post-media';
 import { fetchLinkImage, fetchLinkMeta, publicHttpUrl } from './link-preview';
@@ -41,14 +43,6 @@ import {
   type PostMedia,
 } from './posts';
 import { SECTIONS, STATISTICS_ENABLED, type FormatKey, type ItemBody, type ItemFlag } from './types';
-
-const parseWith =
-  <T>(schema: z.ZodType<T>) =>
-  (data: unknown): T => {
-    const r = schema.safeParse(data);
-    if (!r.success) throw new HttpError(400, z.prettifyError(r.error));
-    return r.data;
-  };
 
 const httpUrl = z
   .string()
@@ -677,15 +671,22 @@ export const router = new Router()
     { auth: false },
   );
 
+addMemberRoutes(router);
+addPeopleRoutes(router);
+
 export async function handleApi(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   try {
     const found = router.match(request.method, url.pathname);
     if (found === null) throw new HttpError(404, 'Not found.');
     if (found === 'method') throw new HttpError(405, 'Method not allowed.');
-    const admin = await currentAdmin(env.DB, request);
-    if (found.route.auth && !admin) throw new HttpError(401, 'Please log in.');
-    return await found.route.handler({ request, env, exec, url, params: found.params, admin });
+    const { auth } = found.route;
+    // Member routes never act as an admin, and admin routes never as a member.
+    const member = auth === 'member' ? await currentMember(env.DB, request) : null;
+    if (auth === 'member' && !member) throw new HttpError(401, 'Please sign in.');
+    const admin = auth === 'member' ? null : await currentAdmin(env.DB, request);
+    if (auth === true && !admin) throw new HttpError(401, 'Please log in.');
+    return await found.route.handler({ request, env, exec, url, params: found.params, admin, member });
   } catch (err) {
     if (err instanceof HttpError) return json({ error: err.message }, err.status);
     console.error(err);

@@ -36,12 +36,18 @@
     }
   ],
 
-  // Kit generation runs as a Workflow.
+  // Kit generation runs as a Workflow, and so does a member's "Share everywhere"
+  // (one step per network, posted in parallel).
   "workflows": [
     {
       "name": "generate-kit",
       "binding": "GENERATE_KIT",
       "class_name": "GenerateKitWorkflow"
+    },
+    {
+      "name": "share-post",
+      "binding": "SHARE_POST",
+      "class_name": "SharePostWorkflow"
     }
   ],
 

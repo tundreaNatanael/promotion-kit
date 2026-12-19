@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { api, type Admin } from '../api';
 import { BrandMark } from '../components/Brand';
 
@@ -31,6 +31,12 @@ export function AdminLayout() {
           <BrandMark size={28} />
           <span>Promotion Kit</span>
         </Link>
+        <nav className="admin-nav" aria-label="Admin studio">
+          <NavLink to="/admin" end className={({ isActive }) => (isActive || location.pathname.startsWith('/admin/campaigns') ? 'active' : '')}>
+            Campaigns
+          </NavLink>
+          <NavLink to="/admin/people">People</NavLink>
+        </nav>
         <div className="admin-user">
           <span className="muted">{admin.name ?? admin.email}</span>
           <button

@@ -1,6 +1,7 @@
 // Tiny HTTP helpers and router for the API.
 
-import type { Admin } from './auth/session';
+import { z } from 'zod';
+import type { Admin, Member } from './auth/session';
 
 export class HttpError extends Error {
   constructor(
@@ -25,6 +26,8 @@ export interface RouteContext {
   url: URL;
   params: Record<string, string>;
   admin: Admin | null;
+  /** The signed-in member, on member routes only. */
+  member: Member | null;
 }
 
 export type Handler = (c: RouteContext) => Promise<Response>;
@@ -34,13 +37,14 @@ interface Route {
   pattern: RegExp;
   keys: string[];
   handler: Handler;
-  auth: boolean;
+  /** true: an admin must be logged in. 'member': a member must be signed in. false: open. */
+  auth: boolean | 'member';
 }
 
 export class Router {
   private routes: Route[] = [];
 
-  add(method: string, path: string, handler: Handler, opts: { auth?: boolean } = {}): this {
+  add(method: string, path: string, handler: Handler, opts: { auth?: boolean | 'member' } = {}): this {
     const keys: string[] = [];
     const pattern = new RegExp(
       `^${path.replace(/:(\w+)/g, (_, k: string) => {
@@ -86,3 +90,12 @@ export function intParam(value: string | undefined, name = 'id'): number {
   if (!Number.isInteger(n) || n <= 0) throw new HttpError(404, `Unknown ${name}.`);
   return n;
 }
+
+/** Validate with a Zod schema; a mismatch is a 400 with Zod's readable message. */
+export const parseWith =
+  <T>(schema: z.ZodType<T>) =>
+  (data: unknown): T => {
+    const r = schema.safeParse(data);
+    if (!r.success) throw new HttpError(400, z.prettifyError(r.error));
+    return r.data;
+  };

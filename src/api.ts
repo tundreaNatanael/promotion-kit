@@ -194,3 +194,131 @@ export const FLAG_LABEL: Record<ItemFlag, string> = {
 };
 
 export const isSample = (text: string) => text.includes('[SAMPLE]');
+
+// --- Members, their accounts and shares --------------------------------------------
+
+export { SOCIAL_NETWORKS, SOCIAL_SPEC, type SocialNetwork } from '../worker/social/networks';
+import type { SocialNetwork } from '../worker/social/networks';
+
+export interface Member {
+  id: number;
+  email: string;
+  name: string;
+}
+
+export interface SocialAccount {
+  id: number;
+  network: SocialNetwork;
+  external_id: string;
+  name: string;
+  handle: string | null;
+  avatar_url: string | null;
+  profile_url: string | null;
+  token_expires_at: string | null;
+  status: 'connected' | 'reauth_required';
+  status_detail: string | null;
+  connected_at: string;
+  updated_at: string;
+}
+
+export interface AccountsData {
+  accounts: SocialAccount[];
+  /** Networks this site has app credentials for (all of them in offline mode). */
+  available: Record<SocialNetwork, boolean>;
+  sample_networks: boolean;
+  callback_base: string;
+}
+
+export type TargetStatus = 'pending' | 'posting' | 'posted' | 'failed';
+export type ShareStatus = 'running' | 'done' | 'partial' | 'failed';
+
+export interface ShareTarget {
+  id: number;
+  network: SocialNetwork;
+  account_name: string | null;
+  status: TargetStatus;
+  url: string | null;
+  error: string | null;
+  text: string;
+  media_url: string | null;
+  media_type: 'image' | 'video' | null;
+}
+
+export interface Share {
+  id: number;
+  member_id: number;
+  post_id: number | null;
+  campaign_id: number | null;
+  campaign_name: string | null;
+  status: ShareStatus;
+  created_at: string;
+  finished_at: string | null;
+  targets: ShareTarget[];
+}
+
+export interface MemberPost {
+  id: number;
+  campaign: { id: number; name: string };
+  link: { url: string; title: string | null; site: string | null; image: string | null } | null;
+  networks: { network: Network; text: string; visual: PostMedia | null }[];
+  /** What one click sends now: the member's connected networks this post is written for. */
+  plan: { network: SocialNetwork; problem: string | null }[];
+  last_share: Share | null;
+}
+
+export interface PendingChoice {
+  network: 'facebook' | 'instagram';
+  options: {
+    id: string;
+    page: { id: string; name: string; picture: string | null };
+    instagram: { id: string; username: string; picture: string | null } | null;
+  }[];
+}
+
+// --- People (admin CRM) --------------------------------------------------------------
+
+export interface PersonSummary {
+  id: number;
+  name: string;
+  email: string;
+  tags: string[];
+  has_notes: boolean;
+  disabled_at: string | null;
+  last_login_at: string | null;
+  last_seen_at: string | null;
+  created_at: string;
+  accounts: { network: SocialNetwork; status: SocialAccount['status']; name: string; handle: string | null }[];
+  shares: number;
+  posts_published: number;
+  posts_failed: number;
+  last_share_at: string | null;
+}
+
+export interface PeopleData {
+  people: PersonSummary[];
+  summary: { total: number; connected: number; joined_30d: number; shares_30d: number; published_30d: number };
+}
+
+export interface PersonDetail {
+  person: PersonSummary & { notes: string };
+  accounts: SocialAccount[];
+  shares: Share[];
+}
+
+/** "3 Dec 2026", or "3 Dec 2026, 14:05" with the time. */
+export function formatDate(iso: string | null, withTime = false): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) });
+}
+
+/** "just now", "5 min ago", "3 days ago", or the date. */
+export function timeAgo(iso: string | null): string {
+  if (!iso) return '';
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 30 * 86400) return `${Math.floor(s / 86400)} day${Math.floor(s / 86400) === 1 ? '' : 's'} ago`;
+  return formatDate(iso);
+}

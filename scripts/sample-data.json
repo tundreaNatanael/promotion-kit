@@ -5,6 +5,11 @@
     "name": "[SAMPLE] Local admin",
     "password": "sample-local-only-password"
   },
+  "devMember": {
+    "email": "supporter@example.test",
+    "name": "[SAMPLE] Sam Supporter",
+    "password": "sample-member-password"
+  },
   "campaign": {
     "name": "[SAMPLE] TBA campaign",
     "message": "[SAMPLE] Placeholder message until the hospice sends the real TBA campaign. Most people would rather spend their last days at home, with the people they love. Our hospice nurses make that possible, day and night. This campaign asks supporters to help more families get care at home, by sharing the kit and pointing friends to the campaign page.",

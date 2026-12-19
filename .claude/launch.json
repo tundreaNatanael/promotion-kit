@@ -12,6 +12,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--", "--var", "FAKE_CLAUDE:true"],
       "port": 8787
+    },
+    {
+      "name": "promotion-kit-sample-networks",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--var", "FAKE_CLAUDE:true", "--var", "FAKE_SOCIAL:true", "--port", "8790", "--persist-to", ".wrangler/state-members"],
+      "port": 8790
     }
   ]
 }
