@@ -1,0 +1,45 @@
+{
+  "_note": "[SAMPLE] Fake data for local development only. Every figure here is invented for testing and is not a real statistic. Replace it with the hospice's TBA message and approved statistics when they arrive.",
+  "devAdmin": {
+    "email": "admin@example.test",
+    "name": "[SAMPLE] Local admin",
+    "password": "sample-local-only-password"
+  },
+  "campaign": {
+    "name": "[SAMPLE] TBA campaign",
+    "message": "[SAMPLE] Placeholder message until the hospice sends the real TBA campaign. Most people would rather spend their last days at home, with the people they love. Our hospice nurses make that possible, day and night. This campaign asks supporters to help more families get care at home, by sharing the kit and pointing friends to the campaign page.",
+    "landing_url": "https://example.org/tba-campaign",
+    "starts_on": "2027-01-15",
+    "ends_on": "2027-03-31"
+  },
+  "stats": [
+    {
+      "claim": "[SAMPLE] 7 in 10 people say they would prefer to be cared for at home at the end of life (invented figure for testing, not a real statistic)",
+      "value": "7 in 10",
+      "source_title": "[SAMPLE] Placeholder survey, not a real source",
+      "source_url": "https://example.org/sample-source-survey",
+      "approved": true
+    },
+    {
+      "claim": "[SAMPLE] Our nurses made 4,800 home visits last year (invented figure for testing, not a real statistic)",
+      "value": "4,800",
+      "source_title": "[SAMPLE] Placeholder annual report, not a real source",
+      "source_url": "https://example.org/sample-source-report",
+      "approved": true
+    },
+    {
+      "claim": "[SAMPLE] 1 in 3 family carers say they had no break at all in the past month (invented figure for testing, not a real statistic)",
+      "value": "1 in 3",
+      "source_title": "[SAMPLE] Placeholder carers study, not a real source",
+      "source_url": null,
+      "approved": true
+    },
+    {
+      "claim": "[SAMPLE] £25 pays for an hour of nursing care at home (invented figure for testing, not a real statistic)",
+      "value": "£25",
+      "source_title": "[SAMPLE] Placeholder finance note, not a real source",
+      "source_url": null,
+      "approved": false
+    }
+  ]
+}

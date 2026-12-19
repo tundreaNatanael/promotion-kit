@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { api, type Admin } from '../api';
+import { BrandMark } from '../components/Brand';
+
+export function AdminLayout() {
+  const [admin, setAdmin] = useState<Admin | null | undefined>(undefined);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    api<{ admin: Admin | null }>('/auth/me')
+      .then(({ admin }) => {
+        if (!admin) navigate(`/login?next=${encodeURIComponent(location.pathname)}`, { replace: true });
+        setAdmin(admin);
+      })
+      .catch(() => setAdmin(null));
+    // Only on first load: later 401s are handled where they happen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (admin === undefined) return <p className="page-message">Loading…</p>;
+  if (admin === null) return null;
+
+  return (
+    <div className="admin">
+      <header className="admin-bar">
+        <Link to="/admin" className="admin-brand">
+          <BrandMark size={28} />
+          <span>Promotion Kit</span>
+        </Link>
+        <div className="admin-user">
+          <span className="muted">{admin.name ?? admin.email}</span>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={async () => {
+              await api('/auth/logout', { method: 'POST', body: {} });
+              navigate('/login', { replace: true });
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      </header>
+      <main className="admin-main">
+        <Outlet context={admin} />
+      </main>
+    </div>
+  );
+}

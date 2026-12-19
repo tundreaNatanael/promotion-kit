@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "promotion-kit",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 8787
+    },
+    {
+      "name": "promotion-kit-offline",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--var", "FAKE_CLAUDE:true"],
+      "port": 8787
+    }
+  ]
+}

@@ -1,0 +1,235 @@
+// Public kit page, /k/:code. No login. Items by section, with copy and download.
+// One-tap sharing, caption rotation per visit and tap tracking come in Sprint 2.
+
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import {
+  api,
+  isSample,
+  type EmailBlurbBody,
+  type PublicItem,
+  type PublicKit,
+  type SocialPostBody,
+  type StatCardBody,
+  type StoryBody,
+  type TalkingPointsBody,
+} from '../api';
+import { BRAND_NAME, BrandMark, SampleBanner } from '../components/Brand';
+import { CopyButton } from '../components/CopyButton';
+
+const SECTION_INTRO: Record<string, string> = {
+  Arguments: 'Points to use when you talk about the campaign.',
+  Statistics: 'Images with approved figures and their sources.',
+  'Social posts': 'Ready-made posts. Pick the wording you like.',
+  Stories: 'Tall images for Instagram, Facebook or WhatsApp stories.',
+  Email: 'A short text for a newsletter or an email.',
+};
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+function Sources({ sources }: { sources: PublicItem['sources'] }) {
+  if (!sources.length) return null;
+  return (
+    <p className="kit-sources">
+      Source{sources.length > 1 ? 's' : ''}:{' '}
+      {sources.map((s, i) => (
+        <span key={i}>
+          {i > 0 && '; '}
+          {s.url ? (
+            <a href={s.url} target="_blank" rel="noreferrer">
+              {s.title}
+            </a>
+          ) : (
+            s.title
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function DownloadButton({ url, name }: { url: string; name: string }) {
+  return (
+    <a className="btn btn-primary" href={`${url}?download=1&name=${encodeURIComponent(name)}`} download={`${name}.png`}>
+      Download image
+    </a>
+  );
+}
+
+function TalkingPoints({ item }: { item: PublicItem }) {
+  const points = (item.body as TalkingPointsBody).points;
+  return (
+    <article className="kit-card">
+      <ol className="kit-points">
+        {points.map((p, i) => (
+          <li key={i}>
+            <p>{p}</p>
+            <CopyButton text={p} className="btn btn-small" />
+          </li>
+        ))}
+      </ol>
+      <div className="kit-actions">
+        <CopyButton text={points.map((p) => `• ${p}`).join('\n')} label="Copy all three" className="btn btn-primary" />
+      </div>
+      <Sources sources={item.sources} />
+    </article>
+  );
+}
+
+function StatCard({ item, index }: { item: PublicItem; index: number }) {
+  const b = item.body as StatCardBody;
+  return (
+    <article className="kit-card">
+      {item.image_url && <img className="kit-image square" src={item.image_url} alt={b.headline} loading="lazy" />}
+      <p className="prewrap">{b.caption}</p>
+      <div className="kit-actions">
+        {item.image_url && <DownloadButton url={item.image_url} name={`stat-card-${index + 1}`} />}
+        <CopyButton text={b.caption} label="Copy caption" />
+      </div>
+      <Sources sources={item.sources} />
+    </article>
+  );
+}
+
+function SocialPost({ item }: { item: PublicItem }) {
+  const b = item.body as SocialPostBody;
+  const [index, setIndex] = useState(0);
+  const variant = item.variants[index] ?? item.variants[0];
+  const text = `${variant?.text ?? ''}${b.hashtags.length ? `\n\n${b.hashtags.join(' ')}` : ''}`;
+  return (
+    <article className="kit-card">
+      <p className="prewrap">{variant?.text}</p>
+      {b.hashtags.length > 0 && <p className="hashtags">{b.hashtags.join(' ')}</p>}
+      <div className="kit-actions">
+        <CopyButton text={text} label="Copy post" className="btn btn-primary" />
+        {item.variants.length > 1 && (
+          <button type="button" className="btn" onClick={() => setIndex((i) => (i + 1) % item.variants.length)}>
+            Another wording ({index + 1}/{item.variants.length})
+          </button>
+        )}
+      </div>
+      <Sources sources={item.sources} />
+    </article>
+  );
+}
+
+function Story({ item, index }: { item: PublicItem; index: number }) {
+  const b = item.body as StoryBody;
+  const text = [b.hook, b.body].filter(Boolean).join('\n\n');
+  return (
+    <article className="kit-card kit-story">
+      {item.image_url && <img className="kit-image tall" src={item.image_url} alt={b.hook} loading="lazy" />}
+      <div className="stack-sm">
+        <p className="strong">{b.hook}</p>
+        <p>{b.body}</p>
+        <div className="kit-actions">
+          {item.image_url && <DownloadButton url={item.image_url} name={`story-${index + 1}`} />}
+          <CopyButton text={text} label="Copy text" />
+        </div>
+        <Sources sources={item.sources} />
+      </div>
+    </article>
+  );
+}
+
+function Email({ item }: { item: PublicItem }) {
+  const b = item.body as EmailBlurbBody;
+  return (
+    <article className="kit-card">
+      <p className="label">Subject</p>
+      <p className="strong">{b.subject}</p>
+      <p className="label">Email</p>
+      <p className="prewrap">{b.body}</p>
+      <div className="kit-actions">
+        <CopyButton text={b.body} label="Copy email" className="btn btn-primary" />
+        <CopyButton text={b.subject} label="Copy subject" />
+      </div>
+      <Sources sources={item.sources} />
+    </article>
+  );
+}
+
+function KitItem({ item, index }: { item: PublicItem; index: number }) {
+  switch (item.format) {
+    case 'talking_points':
+      return <TalkingPoints item={item} />;
+    case 'stat_card':
+      return <StatCard item={item} index={index} />;
+    case 'social_post':
+      return <SocialPost item={item} />;
+    case 'story':
+      return <Story item={item} index={index} />;
+    case 'email_blurb':
+      return <Email item={item} />;
+  }
+}
+
+export function KitPage() {
+  const { code } = useParams();
+  const [kit, setKit] = useState<PublicKit | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<PublicKit>(`/public/kits/${encodeURIComponent(code ?? '')}`)
+      .then((k) => {
+        setKit(k);
+        document.title = `${k.campaign.name} · Supporter kit`;
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [code]);
+
+  if (error)
+    return (
+      <div className="kit-page">
+        <p className="page-message">{error}</p>
+      </div>
+    );
+  if (!kit) return <p className="page-message">Loading…</p>;
+
+  return (
+    <div className="kit-page">
+      <header className="kit-hero">
+        <div className="kit-hero-inner">
+          <div className="kit-brand">
+            <BrandMark size={36} />
+            <span>{BRAND_NAME}</span>
+          </div>
+          <p className="eyebrow">Supporter kit</p>
+          <h1>{kit.campaign.name}</h1>
+          <p className="kit-message">{kit.campaign.message}</p>
+          {kit.campaign.link && (
+            <a className="btn btn-gold" href={kit.campaign.link} target="_blank" rel="noreferrer">
+              Visit the campaign page
+            </a>
+          )}
+        </div>
+      </header>
+
+      <nav className="kit-nav" aria-label="Sections">
+        {kit.sections.map((s) => (
+          <a key={s.section} href={`#${slug(s.section)}`}>
+            {s.section}
+          </a>
+        ))}
+      </nav>
+
+      <main className="kit-main">
+        {(isSample(kit.campaign.name) || isSample(kit.campaign.message)) && <SampleBanner />}
+        {kit.sections.map((s) => (
+          <section key={s.section} id={slug(s.section)} className="kit-section-public">
+            <h2>{s.section}</h2>
+            <p className="muted">{SECTION_INTRO[s.section]}</p>
+            <div className={s.section === 'Stories' || s.section === 'Statistics' ? 'kit-grid' : 'stack'}>
+              {s.items.map((item, i) => (
+                <KitItem key={item.id} item={item} index={i} />
+              ))}
+            </div>
+          </section>
+        ))}
+        <footer className="kit-footer">
+          <p>Thank you for sharing. Please use the figures exactly as given, with their sources.</p>
+        </footer>
+      </main>
+    </div>
+  );
+}

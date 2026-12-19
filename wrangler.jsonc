@@ -1,0 +1,56 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "promotion-kit",
+  // Pinned to the personal Cloudflare account (Tundrea.natanael@gmail.com's Account),
+  // so no Wrangler command can create or deploy anything in another account.
+  "account_id": "1d5c76404cc815b2a4b5d4a296073d94",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // React app (admin studio + public kit page), built by Vite into ./dist.
+  // The Worker only runs first for the API and for rendered images.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/media/*"]
+  },
+
+  // D1. database_id is a placeholder for local development: replace it with the id
+  // printed by `wrangler d1 create promotion-kit` in the Wrangler session.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "promotion-kit",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // R2 bucket for rendered stat cards and stories.
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "promotion-kit-media"
+    }
+  ],
+
+  // Kit generation runs as a Workflow.
+  "workflows": [
+    {
+      "name": "generate-kit",
+      "binding": "GENERATE_KIT",
+      "class_name": "GenerateKitWorkflow"
+    }
+  ],
+
+  // The brand font is bundled into the Worker for resvg.
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
+
+  "vars": {
+    "CLAUDE_MODEL": "claude-opus-5-5"
+  },
+
+  "observability": { "enabled": true }
+}
