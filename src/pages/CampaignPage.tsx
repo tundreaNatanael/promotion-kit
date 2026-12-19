@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, isSample, STATISTICS_ENABLED, type Campaign, type Kit, type PostsSummary, type Stat } from '../api';
 import { SampleBanner } from '../components/Brand';
 import { CampaignForm } from '../components/CampaignForm';
+import { CopyButton } from '../components/CopyButton';
 import { KitPanel } from '../components/KitPanel';
 import { StatsPanel } from '../components/StatsPanel';
 
@@ -112,6 +113,22 @@ export function CampaignPage() {
       <section className="card" id="kit" ref={kitRef}>
         <h2>{++step}. Kit</h2>
         <KitPanel key={kit?.id ?? 'none'} campaignId={id} kitId={kit?.id ?? null} approvedStats={approved} onKitCreated={() => void load()} />
+      </section>
+
+      <section className="card stack">
+        <h2>{++step}. Brand ambassadors</h2>
+        <p className="small muted">
+          Ambassadors join with this link, connect their Facebook Page, Instagram, X and Threads once, and share{' '}
+          {live ? "this campaign's posts" : "this campaign's posts, once the kit is live,"} to all of them with one click. The kit page links here
+          too.
+        </p>
+        <div className="share-join">
+          <code className="join-link">{`${window.location.origin}/join`}</code>
+          <CopyButton text={`${window.location.origin}/join`} label="Copy link" className="btn btn-small" />
+          <Link to="/admin/people" className="btn btn-small btn-quiet">
+            See who joined
+          </Link>
+        </div>
       </section>
     </div>
   );
