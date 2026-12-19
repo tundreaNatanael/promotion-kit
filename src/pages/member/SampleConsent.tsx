@@ -20,12 +20,12 @@ export function SampleConsent() {
         <div className="login-head">
           <NetworkIcon network={network === 'instagram' ? 'facebook' : network} size={40} />
           <div>
-            <p className="eyebrow sample-eyebrow">[SAMPLE] offline sign-in</p>
+            <p className="eyebrow sample-eyebrow">[SAMPLE] demo sign-in</p>
             <h1>Continue with {signInWith}</h1>
           </div>
         </div>
         <p>
-          This page stands in for {signInWith}'s own sign-in, because the site runs in offline mode. Allowing connects a sample {spec.label}{' '}
+          This page stands in for {signInWith}'s own sign-in, because the site runs in demo mode. Allowing connects a sample {spec.label}{' '}
           {network === 'facebook' ? 'Page' : 'account'}; nothing is sent to {spec.label}.
         </p>
         <a className="btn btn-primary btn-block" href={`${callback}?${new URLSearchParams({ code: 'sample', state })}`}>

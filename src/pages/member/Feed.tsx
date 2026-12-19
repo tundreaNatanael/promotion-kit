@@ -260,7 +260,7 @@ export function Feed() {
         <h1>Hi {firstName}</h1>
         <p className="muted">Pick a post and share it to all your accounts with one click.</p>
       </div>
-      {sampleNetworks && <SampleBanner>Offline mode: shares go to sample accounts and nothing is posted for real. Put [FAIL] in a post to see a network refuse it.</SampleBanner>}
+      {sampleNetworks && <SampleBanner>Demo mode: shares go to sample accounts and nothing is posted for real. A post with [FAIL] in its text shows what a refused post looks like.</SampleBanner>}
       {error && <p className="error">{error}</p>}
       {data && (
         <>

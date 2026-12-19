@@ -119,7 +119,7 @@ export function Accounts() {
         <h1>{welcome ? 'Welcome! Connect your accounts' : 'Your accounts'}</h1>
         <p className="muted">Connect each account once. After that, one click on a post shares it to all of them.</p>
       </div>
-      {sampleNetworks && <SampleBanner>Offline mode: connecting uses sample accounts, and nothing is posted to the real networks.</SampleBanner>}
+      {sampleNetworks && <SampleBanner>Demo mode: connecting uses sample accounts, and nothing is posted to the real networks.</SampleBanner>}
       {connected && (
         <p className="notice" role="status">
           {connected
