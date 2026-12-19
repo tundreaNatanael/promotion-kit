@@ -48,8 +48,10 @@
   // The brand font is bundled into the Worker for resvg.
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
 
+  // The model that writes the kits. Haiku is the cheap one (about 1 cent a kit); to compare, set
+  // "claude-opus-5-5" (about 33 cents a kit) and deploy again.
   "vars": {
-    "CLAUDE_MODEL": "claude-opus-5-5"
+    "CLAUDE_MODEL": "claude-haiku-5-5"
   },
 
   "observability": { "enabled": true }

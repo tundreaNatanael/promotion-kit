@@ -6,7 +6,11 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { ClaudeCaller, ClaudeOutcome, ClaudeRequest } from './generator';
 
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+export const DEFAULT_MODEL = 'claude-haiku-5-5';
+
+// Haiku has no server-side refusal fallback: a declined request stays declined, so the
+// fallback options are only sent for the other models.
+const hasServerSideFallback = (model: string) => !model.startsWith('claude-haiku');
 
 export function makeClaudeCaller(apiKey: string, model: string = DEFAULT_MODEL): ClaudeCaller {
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 5 * 60 * 1000 });
@@ -16,9 +20,8 @@ export function makeClaudeCaller(apiKey: string, model: string = DEFAULT_MODEL):
       model,
       max_tokens: 16000,
       // If Claude declines for policy reasons, the API retries on Anthropic's
-      // recommended fallback model inside the same request.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      // recommended fallback model inside the same request (not for Haiku).
+      ...(hasServerSideFallback(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium', format: betaZodOutputFormat(req.schema) },
       system: req.system,
