@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './pages/AdminLayout';
+import { BuilderPage } from './pages/BuilderPage';
 import { CampaignPage } from './pages/CampaignPage';
 import { Campaigns } from './pages/Campaigns';
 import { KitPage } from './pages/KitPage';
@@ -20,6 +21,7 @@ createRoot(document.getElementById('root')!).render(
           <Route index element={<Campaigns />} />
           <Route path="campaigns/new" element={<NewCampaign />} />
           <Route path="campaigns/:id" element={<CampaignPage />} />
+          <Route path="campaigns/:id/builder" element={<BuilderPage />} />
         </Route>
         <Route path="*" element={<p className="page-message">Page not found.</p>} />
       </Routes>

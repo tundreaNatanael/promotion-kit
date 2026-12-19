@@ -6,16 +6,20 @@ import { useParams } from 'react-router-dom';
 import {
   api,
   isSample,
+  STATISTICS_ENABLED,
   type EmailBlurbBody,
   type PublicItem,
   type PublicKit,
+  type PublicPost,
   type SocialPostBody,
   type StatCardBody,
   type StoryBody,
   type TalkingPointsBody,
 } from '../api';
 import { BRAND_NAME, BrandMark, SampleBanner } from '../components/Brand';
+import { NetworkIcon } from '../components/builder/icons';
 import { CopyButton } from '../components/CopyButton';
+import { NETWORK_SPEC } from '../../worker/posts';
 
 const SECTION_INTRO: Record<string, string> = {
   Arguments: 'Points to use when you talk about the campaign.',
@@ -48,11 +52,72 @@ function Sources({ sources }: { sources: PublicItem['sources'] }) {
   );
 }
 
-function DownloadButton({ url, name }: { url: string; name: string }) {
+function DownloadButton({ url, name, label = 'Download image' }: { url: string; name: string; label?: string }) {
+  const ext = /\.(\w+)$/.exec(url)?.[1] ?? 'png';
   return (
-    <a className="btn btn-primary" href={`${url}?download=1&name=${encodeURIComponent(name)}`} download={`${name}.png`}>
-      Download image
+    <a className="btn btn-primary" href={`${url}?download=1&name=${encodeURIComponent(name)}`} download={`${name}.${ext}`}>
+      {label}
     </a>
+  );
+}
+
+const POSTS_SECTION = 'Posts by network';
+
+/** A post from the post builder: its text and its image or video, for each network. */
+function BuilderPost({ post, index }: { post: PublicPost; index: number }) {
+  const [network, setNetwork] = useState(post.networks[0].network);
+  const current = post.networks.find((n) => n.network === network) ?? post.networks[0];
+  // The same post for every network needs no tabs, just the list of networks it suits.
+  const first = post.networks[0];
+  const same = post.networks.every((n) => n.text === first.text && n.visual?.url === first.visual?.url);
+  const label = NETWORK_SPEC[current.network].label;
+  const visual = current.visual;
+  return (
+    <article className="kit-card">
+      {same ? (
+        <ul className="kit-nets" aria-label="Networks this post is for">
+          {post.networks.map((n) => (
+            <li key={n.network} className="kit-net">
+              <NetworkIcon network={n.network} size={18} />
+              {NETWORK_SPEC[n.network].label}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="kit-nets" role="tablist" aria-label="Network">
+          {post.networks.map((n) => (
+            <button
+              key={n.network}
+              type="button"
+              role="tab"
+              aria-selected={n.network === current.network}
+              className={`kit-net${n.network === current.network ? ' is-on' : ''}`}
+              onClick={() => setNetwork(n.network)}
+            >
+              <NetworkIcon network={n.network} size={18} />
+              {NETWORK_SPEC[n.network].label}
+            </button>
+          ))}
+        </div>
+      )}
+      {visual &&
+        (visual.type === 'video' ? (
+          <video key={visual.url} className="kit-media" src={visual.url} controls playsInline preload="metadata" />
+        ) : (
+          <img className="kit-media" src={visual.url} alt="" loading="lazy" />
+        ))}
+      {current.text && <p className="prewrap">{current.text}</p>}
+      <div className="kit-actions">
+        {current.text && <CopyButton text={current.text} label={same ? 'Copy post' : `Copy for ${label}`} className="btn btn-primary" />}
+        {visual && (
+          <DownloadButton
+            url={visual.url}
+            name={`post-${index + 1}${same ? '' : `-${current.network}`}`}
+            label={visual.type === 'video' ? 'Download video' : 'Download image'}
+          />
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -186,6 +251,21 @@ export function KitPage() {
     );
   if (!kit) return <p className="page-message">Loading…</p>;
 
+  // Posts from the builder sit with the generated social posts, before stories and email.
+  const before = kit.sections.filter((s) => s.section !== 'Stories' && s.section !== 'Email');
+  const after = kit.sections.filter((s) => !before.includes(s));
+  const section = (s: PublicKit['sections'][number]) => (
+    <section key={s.section} id={slug(s.section)} className="kit-section-public">
+      <h2>{s.section}</h2>
+      <p className="muted">{SECTION_INTRO[s.section]}</p>
+      <div className={s.section === 'Stories' || s.section === 'Statistics' ? 'kit-grid' : 'stack'}>
+        {s.items.map((item, i) => (
+          <KitItem key={item.id} item={item} index={i} />
+        ))}
+      </div>
+    </section>
+  );
+
   return (
     <div className="kit-page">
       <header className="kit-hero">
@@ -206,28 +286,30 @@ export function KitPage() {
       </header>
 
       <nav className="kit-nav" aria-label="Sections">
-        {kit.sections.map((s) => (
-          <a key={s.section} href={`#${slug(s.section)}`}>
-            {s.section}
+        {[...before.map((s) => s.section), ...(kit.posts.length ? [POSTS_SECTION] : []), ...after.map((s) => s.section)].map((name) => (
+          <a key={name} href={`#${slug(name)}`}>
+            {name}
           </a>
         ))}
       </nav>
 
       <main className="kit-main">
         {(isSample(kit.campaign.name) || isSample(kit.campaign.message)) && <SampleBanner />}
-        {kit.sections.map((s) => (
-          <section key={s.section} id={slug(s.section)} className="kit-section-public">
-            <h2>{s.section}</h2>
-            <p className="muted">{SECTION_INTRO[s.section]}</p>
-            <div className={s.section === 'Stories' || s.section === 'Statistics' ? 'kit-grid' : 'stack'}>
-              {s.items.map((item, i) => (
-                <KitItem key={item.id} item={item} index={i} />
+        {before.map(section)}
+        {kit.posts.length > 0 && (
+          <section id={slug(POSTS_SECTION)} className="kit-section-public">
+            <h2>{POSTS_SECTION}</h2>
+            <p className="muted">Posts made for each network. Copy the text, save the image or video, and post it as your own.</p>
+            <div className="stack">
+              {kit.posts.map((post, i) => (
+                <BuilderPost key={post.id} post={post} index={i} />
               ))}
             </div>
           </section>
-        ))}
+        )}
+        {after.map(section)}
         <footer className="kit-footer">
-          <p>Thank you for sharing. Please use the figures exactly as given, with their sources.</p>
+          <p>Thank you for sharing.{STATISTICS_ENABLED ? ' Please use the figures exactly as given, with their sources.' : ''}</p>
         </footer>
       </main>
     </div>

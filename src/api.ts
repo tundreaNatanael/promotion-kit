@@ -1,8 +1,10 @@
 // API client and the shapes the API returns.
 
-import type { FormatKey, ItemBody, ItemFlag, KitStatus, Section } from '../worker/types';
+import type { CampaignPost, Network, PostMedia } from '../worker/posts';
+import { STATISTICS_ENABLED, type FormatKey, type ItemBody, type ItemFlag, type KitStatus, type Section } from '../worker/types';
 
-export type { FormatKey, ItemBody, ItemFlag, KitStatus, Section };
+export type { CampaignPost, FormatKey, ItemBody, ItemFlag, KitStatus, Network, PostMedia, Section };
+export { STATISTICS_ENABLED };
 export type {
   EmailBlurbBody,
   SocialPostBody,
@@ -20,16 +22,24 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
-    headers: opts.body === undefined ? {} : { 'content-type': 'application/json' },
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-    credentials: 'same-origin',
-  });
+async function send<T>(path: string, init: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, { ...init, credentials: 'same-origin' });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status}).`);
   return data as T;
+}
+
+export function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  return send<T>(path, {
+    method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
+    headers: opts.body === undefined ? {} : { 'content-type': 'application/json' },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+}
+
+/** Send a file as the request body; its type tells the server what it is. */
+export function apiUpload<T>(path: string, file: Blob): Promise<T> {
+  return send<T>(path, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file });
 }
 
 export interface Admin {
@@ -106,11 +116,42 @@ export interface Item {
   variants: Variant[];
 }
 
+/** Posts from the post builder: how many, and how many still need work. */
+export interface PostsSummary {
+  total: number;
+  unfinished: number;
+}
+
 export interface KitView {
   kit: Kit;
   sections: { section: Section; items: Item[] }[];
   flagged: number;
   total: number;
+  posts: PostsSummary;
+}
+
+/** One of the kit's rendered images, offered as a post image. */
+export interface KitImage {
+  item_id: number;
+  image_url: string;
+  label: string;
+}
+
+export interface BuilderData {
+  campaign: Campaign;
+  /** The campaign link with UTM tags, or null when the campaign has no landing URL. */
+  link: string | null;
+  /** True while the kit is live: posts can be read but not changed. */
+  locked: boolean;
+  posts: CampaignPost[];
+  kit_images: KitImage[];
+}
+
+export interface PublicPost {
+  id: number;
+  link: { url: string; title: string | null; site: string | null } | null;
+  /** `visual`: the image or video for that network (its upload, or the linked page's picture). */
+  networks: { network: Network; text: string; visual: PostMedia | null }[];
 }
 
 export interface KitDetail extends KitView {
@@ -131,6 +172,7 @@ export interface PublicKit {
   campaign: { name: string; message: string; link: string | null };
   audience: string;
   sections: { section: Section; items: PublicItem[] }[];
+  posts: PublicPost[];
 }
 
 export const FORMAT_LABEL: Record<FormatKey, string> = {
@@ -145,7 +187,9 @@ export const FLAG_LABEL: Record<ItemFlag, string> = {
   refused: 'Claude declined to write this. Write it by hand.',
   cut_off: "Claude's reply was cut off. Write or finish it by hand.",
   invalid_output: "This item is incomplete or didn't fit the format.",
-  unapproved_number: "Contains a number that isn't in an approved statistic.",
+  unapproved_number: STATISTICS_ENABLED
+    ? "Contains a number that isn't in an approved statistic."
+    : 'Claude wrote a number here, which it is told not to do. Check it, then save the item to clear this.',
   error: 'Something went wrong making this item.',
 };
 

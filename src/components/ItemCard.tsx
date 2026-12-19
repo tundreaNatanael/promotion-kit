@@ -5,6 +5,7 @@ import {
   api,
   FLAG_LABEL,
   FORMAT_LABEL,
+  STATISTICS_ENABLED,
   type EmailBlurbBody,
   type Item,
   type SocialPostBody,
@@ -204,20 +205,22 @@ function Editor({ item, stats, draft, setDraft }: { item: Item; stats: Stat[]; d
     case 'story':
       return (
         <>
-          <label className="field">
-            <span>Statistic on the image</span>
-            <select
-              value={draft.stat_id === null ? '' : String(draft.stat_id)}
-              onChange={(e) => setDraft({ ...draft, stat_id: e.target.value ? Number(e.target.value) : null })}
-            >
-              <option value="">None</option>
-              {stats.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.value}: {s.claim.slice(0, 70)}
-                </option>
-              ))}
-            </select>
-          </label>
+          {STATISTICS_ENABLED && (
+            <label className="field">
+              <span>Statistic on the image</span>
+              <select
+                value={draft.stat_id === null ? '' : String(draft.stat_id)}
+                onChange={(e) => setDraft({ ...draft, stat_id: e.target.value ? Number(e.target.value) : null })}
+              >
+                <option value="">None</option>
+                {stats.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.value}: {s.claim.slice(0, 70)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {field('hook', 'Hook (large text)')}
           {field('body', 'Body', 3)}
           {field('call_to_action', 'Button text')}
@@ -295,17 +298,27 @@ export function ItemCard({ item, stats, locked, onSaved, onDeleted }: Props) {
       {item.flag && (
         <div className="flag" role="alert">
           <strong>{FLAG_LABEL[item.flag]}</strong>
-          {item.flag_detail && <p className="prewrap small">{item.flag_detail}</p>}
+          {item.flag_detail && (
+            <p className="prewrap small">
+              {STATISTICS_ENABLED ? item.flag_detail : item.flag_detail.replaceAll(' is not in an approved statistic', '')}
+            </p>
+          )}
         </div>
       )}
 
       {editing ? (
         <form className="stack" onSubmit={save}>
           <Editor item={item} stats={stats} draft={draft} setDraft={setDraft} />
-          <p className="small muted">
-            Numbers must come from approved statistics: type <code>{'{{stat:ID}}'}</code> to insert one, and <code>{'{{link}}'}</code> for the
-            campaign link. Saving runs the number check again.
-          </p>
+          {STATISTICS_ENABLED ? (
+            <p className="small muted">
+              Numbers must come from approved statistics: type <code>{'{{stat:ID}}'}</code> to insert one, and <code>{'{{link}}'}</code> for the
+              campaign link. Saving runs the number check again.
+            </p>
+          ) : (
+            <p className="small muted">
+              Type <code>{'{{link}}'}</code> for the campaign link.
+            </p>
+          )}
           {error && <p className="error">{error}</p>}
           <div className="actions">
             <button className="btn btn-primary" disabled={busy}>

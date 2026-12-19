@@ -1,7 +1,7 @@
 // The kit for one campaign: generate, watch progress, edit items by section, approve.
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Item, type KitDetail, type KitView } from '../api';
+import { api, STATISTICS_ENABLED, type Item, type KitDetail, type KitView } from '../api';
 import { CopyButton } from './CopyButton';
 import { ItemCard } from './ItemCard';
 import { KitStatusPill } from './KitStatusPill';
@@ -84,7 +84,7 @@ export function KitPanel({ campaignId, kitId, approvedStats, onKitCreated }: Pro
     <div className="stack">
       <div className="kit-head">
         <div>
-          <p className="muted small">Audience: general supporters · 5 formats</p>
+          <p className="muted small">Audience: general supporters · {STATISTICS_ENABLED ? 5 : 4} formats</p>
           {kit && <KitStatusPill status={kit.status} generation={kit.generation_status} />}
         </div>
         {!live && (
@@ -96,8 +96,11 @@ export function KitPanel({ campaignId, kitId, approvedStats, onKitCreated }: Pro
 
       {!kitId && (
         <p className="muted">
-          Generating writes talking points, stat cards, a social post with five wordings, stories and an email blurb from the campaign message
-          {approvedStats ? ` and its ${approvedStats} approved statistic${approvedStats === 1 ? '' : 's'}.` : '. Add approved statistics first if the kit should quote any.'}
+          {STATISTICS_ENABLED
+            ? `Generating writes talking points, stat cards, a social post with five wordings, stories and an email blurb from the campaign message${
+                approvedStats ? ` and its ${approvedStats} approved statistic${approvedStats === 1 ? '' : 's'}.` : '. Add approved statistics first if the kit should quote any.'
+              }`
+            : 'Generating writes talking points, a social post with five wordings, stories and an email blurb from the campaign message.'}
         </p>
       )}
 
@@ -108,7 +111,7 @@ export function KitPanel({ campaignId, kitId, approvedStats, onKitCreated }: Pro
           <span className="spinner" aria-hidden="true" />
           <div>
             <strong>Claude is writing the kit.</strong>
-            <p className="small muted">One request per format, then the number check and the images. This usually takes a minute or two.</p>
+            <p className="small muted">One request per format, then a check and the images. This usually takes a minute or two.</p>
           </div>
         </div>
       )}
@@ -172,10 +175,24 @@ export function KitPanel({ campaignId, kitId, approvedStats, onKitCreated }: Pro
           ) : (
             <>
               <div className="stack-sm">
-                <strong>{detail.flagged ? `${detail.flagged} item${detail.flagged === 1 ? '' : 's'} to fix before approving` : 'Ready for approval'}</strong>
-                <p className="small muted">Approving publishes the kit page. Nothing reaches supporters before this.</p>
+                <strong>
+                  {detail.flagged
+                    ? `${detail.flagged} item${detail.flagged === 1 ? '' : 's'} to fix before approving`
+                    : detail.posts.unfinished
+                      ? `${detail.posts.unfinished} post${detail.posts.unfinished === 1 ? '' : 's'} to finish in the post builder before approving`
+                      : 'Ready for approval'}
+                </strong>
+                <p className="small muted">
+                  Approving publishes the kit page{detail.posts.total ? `, with the ${detail.posts.total} post${detail.posts.total === 1 ? '' : 's'} from the post builder` : ''}.
+                  Nothing reaches supporters before this.
+                </p>
               </div>
-              <button type="button" className="btn btn-primary" onClick={() => void kitAction('approve')} disabled={busy || detail.flagged > 0}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void kitAction('approve')}
+                disabled={busy || detail.flagged > 0 || detail.posts.unfinished > 0}
+              >
                 Approve and publish
               </button>
             </>

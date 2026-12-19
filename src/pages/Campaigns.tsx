@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, isSample, type CampaignSummary } from '../api';
+import { api, isSample, STATISTICS_ENABLED, type CampaignSummary } from '../api';
 import { KitStatusPill } from '../components/KitStatusPill';
 
 export function Campaigns() {
@@ -26,7 +26,7 @@ export function Campaigns() {
       {campaigns?.length === 0 && (
         <div className="card empty">
           <p>No campaigns yet.</p>
-          <p className="muted">Create one with the hospice's campaign message, then add its approved statistics.</p>
+          <p className="muted">Create one with the hospice's campaign message, then build its posts.</p>
         </div>
       )}
       <ul className="campaign-list">
@@ -36,9 +36,13 @@ export function Campaigns() {
               <div>
                 <h2>{c.name}</h2>
                 <p className="muted small">
-                  {c.approved_stats} approved statistic{c.approved_stats === 1 ? '' : 's'}
-                  {c.starts_on ? ` · from ${c.starts_on}` : ''}
-                  {c.ends_on ? ` to ${c.ends_on}` : ''}
+                  {[
+                    STATISTICS_ENABLED && `${c.approved_stats} approved statistic${c.approved_stats === 1 ? '' : 's'}`,
+                    c.starts_on && `From ${c.starts_on}${c.ends_on ? ` to ${c.ends_on}` : ''}`,
+                    !c.starts_on && c.ends_on && `Until ${c.ends_on}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'No dates set'}
                 </p>
               </div>
               <div className="row-end">

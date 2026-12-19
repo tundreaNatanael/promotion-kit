@@ -1,7 +1,8 @@
 // D1 queries shared by the API and the generation Workflow.
 
+import { orderNetworks, pickCaptions, pickMedias, type CampaignPost, type MediaType } from './posts';
 import type { ApprovedStat, Audience, Campaign, DraftItem, FormatKey, ItemBody, ItemFlag, KitStatus, Section } from './types';
-import { SECTIONS } from './types';
+import { SECTIONS, STATISTICS_ENABLED } from './types';
 
 export const now = () => new Date().toISOString();
 
@@ -71,6 +72,7 @@ export async function listStats(db: D1Database, campaignId: number): Promise<Sta
 
 /** Approved statistics only: the ones Claude may use and the guardrail accepts. */
 export async function approvedStats(db: D1Database, campaignId: number): Promise<ApprovedStat[]> {
+  if (!STATISTICS_ENABLED) return [];
   const r = await db
     .prepare('SELECT id, claim, value, source_title, source_url FROM stats WHERE campaign_id = ? AND approved_at IS NOT NULL ORDER BY id')
     .bind(campaignId)
@@ -110,7 +112,10 @@ export async function kitItems(db: D1Database, kitId: number): Promise<Item[]> {
     list.push({ id: v.id, text: v.text, position: v.position });
     byItem.set(v.kit_item_id, list);
   }
-  const rows = (items.results as ItemRow[]).map((r) => toItem(r, byItem.get(r.id) ?? []));
+  const rows = (items.results as ItemRow[])
+    // Stat cards made before statistics were switched off stay out of sight.
+    .filter((r) => STATISTICS_ENABLED || r.format !== 'stat_card')
+    .map((r) => toItem(r, byItem.get(r.id) ?? []));
   return rows.sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || a.position - b.position || a.id - b.id);
 }
 
@@ -149,6 +154,55 @@ export async function saveFormatItems(db: D1Database, kitId: number, format: For
     }
   }
   await db.batch(stmts);
+}
+
+// --- Posts from the post builder ---------------------------------------------
+
+interface PostRow {
+  id: number;
+  campaign_id: number;
+  position: number;
+  networks: string;
+  per_network: number;
+  caption: string;
+  captions: string;
+  media_url: string | null;
+  media_type: MediaType | null;
+  medias: string;
+  link_url: string | null;
+  link_title: string | null;
+  link_description: string | null;
+  link_image: string | null;
+  link_site: string | null;
+  updated_at: string;
+}
+
+function toPost(row: PostRow): CampaignPost {
+  return {
+    id: row.id,
+    campaign_id: row.campaign_id,
+    position: row.position,
+    networks: orderNetworks(JSON.parse(row.networks) as string[]),
+    per_network: row.per_network === 1,
+    caption: row.caption,
+    captions: pickCaptions(JSON.parse(row.captions)),
+    media: row.media_url && row.media_type ? { url: row.media_url, type: row.media_type } : null,
+    medias: pickMedias(JSON.parse(row.medias)),
+    link: row.link_url
+      ? { url: row.link_url, title: row.link_title, description: row.link_description, image: row.link_image, site: row.link_site }
+      : null,
+    updated_at: row.updated_at,
+  };
+}
+
+export async function listPosts(db: D1Database, campaignId: number): Promise<CampaignPost[]> {
+  const r = await db.prepare('SELECT * FROM campaign_posts WHERE campaign_id = ? ORDER BY position, id').bind(campaignId).all<PostRow>();
+  return r.results.map(toPost);
+}
+
+export async function getPost(db: D1Database, id: number): Promise<CampaignPost | null> {
+  const row = await db.prepare('SELECT * FROM campaign_posts WHERE id = ?').bind(id).first<PostRow>();
+  return row ? toPost(row) : null;
 }
 
 /** Random, unguessable code for /k/:code (about 71 bits). */

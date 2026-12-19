@@ -1,7 +1,7 @@
 // Render an item's image (stat card or story), store it in R2 and save its URL.
 
 import { approvedStats, campaignLink, getCampaign, getItem, getKit, now } from '../db';
-import type { StatCardBody, StoryBody } from '../types';
+import { STATISTICS_ENABLED, type StatCardBody, type StoryBody } from '../types';
 import { svgToPng } from './render';
 import { statCardSvg, storySvg } from './templates';
 
@@ -28,8 +28,10 @@ export async function itemSvg(env: Env, itemId: number): Promise<{ svg: string; 
   }
 
   const body = item.body as StoryBody;
-  const stat = body.stat_id === null ? null : (stats.find((s) => s.id === body.stat_id) ?? null);
-  if (body.stat_id !== null && !stat) throw new Error(`Story ${itemId} refers to a statistic that is not approved.`);
+  // With statistics switched off, a story made earlier is drawn without its figure.
+  const statId = STATISTICS_ENABLED ? body.stat_id : null;
+  const stat = statId === null ? null : (stats.find((s) => s.id === statId) ?? null);
+  if (statId !== null && !stat) throw new Error(`Story ${itemId} refers to a statistic that is not approved.`);
   const link = campaignLink(campaign, kit.audience);
   let linkLabel: string | null = null;
   if (link) {

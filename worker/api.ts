@@ -10,8 +10,10 @@ import {
   getItem,
   getKit,
   getKitByCode,
+  getPost,
   kitForCampaign,
   kitItems,
+  listPosts,
   listStats,
   newShareCode,
   now,
@@ -23,7 +25,22 @@ import { checkTexts, finalizeText, statsQuoted } from './generate/guardrail';
 import { startGeneration } from './generate/workflow';
 import { HttpError, intParam, json, readJson, Router, type RouteContext } from './http';
 import { deleteKitImages, IMAGE_FORMATS, renderItemImage } from './images/item-image';
-import { SECTIONS, type FormatKey, type ItemBody, type ItemFlag } from './types';
+import { copyMedia, deleteMedia, storeBytes, storeUpload } from './images/post-media';
+import { fetchLinkImage, fetchLinkMeta, publicHttpUrl } from './link-preview';
+import {
+  checkPost,
+  MAX_POSTS,
+  mediaUrls,
+  NETWORKS,
+  orderNetworks,
+  pickCaptions,
+  POST_TEXT_MAX,
+  postVisual,
+  type CampaignPost,
+  type Network,
+  type PostMedia,
+} from './posts';
+import { SECTIONS, STATISTICS_ENABLED, type FormatKey, type ItemBody, type ItemFlag } from './types';
 
 const parseWith =
   <T>(schema: z.ZodType<T>) =>
@@ -73,6 +90,13 @@ const itemInputs = {
   email_blurb: z.object({ subject: text(300), body: text(6000) }),
 } satisfies Record<FormatKey, z.ZodType>;
 
+const postInput = z.object({
+  networks: z.array(z.enum(NETWORKS)).max(NETWORKS.length),
+  per_network: z.boolean(),
+  caption: text(POST_TEXT_MAX),
+  captions: z.record(z.string(), text(POST_TEXT_MAX)),
+});
+
 const requireAdmin = (c: RouteContext) => {
   if (!c.admin) throw new HttpError(401, 'Please log in.');
   return c.admin;
@@ -82,6 +106,37 @@ async function loadKit(c: RouteContext, id: number): Promise<KitRow> {
   const kit = await getKit(c.env.DB, id);
   if (!kit) throw new HttpError(404, 'Kit not found.');
   return kit;
+}
+
+const requireStatistics = () => {
+  if (!STATISTICS_ENABLED) throw new HttpError(404, 'Statistics are switched off.');
+};
+
+async function loadPost(c: RouteContext, id: number): Promise<CampaignPost> {
+  const post = await getPost(c.env.DB, id);
+  if (!post) throw new HttpError(404, 'Post not found.');
+  return post;
+}
+
+/** `?network=x` on a media request: that network's own image or video. Without it, the one every network shares. */
+function mediaNetwork(c: RouteContext): Network | null {
+  const value = c.url.searchParams.get('network');
+  if (value === null) return null;
+  const network = NETWORKS.find((n) => n === value);
+  if (!network) throw new HttpError(400, 'Unknown network.');
+  return network;
+}
+
+/** Posts are published with the kit, so they follow its rule: a live kit can't be edited. */
+async function requireEditablePosts(c: RouteContext, campaignId: number): Promise<void> {
+  const kit = await kitForCampaign(c.env.DB, campaignId);
+  if (kit?.status === 'live') throw new HttpError(409, 'This kit is live. Unpublish it before changing its posts.');
+}
+
+/** How many posts a campaign has, and how many still have something to fix. */
+async function postsSummary(db: D1Database, campaignId: number): Promise<{ total: number; unfinished: number }> {
+  const posts = await listPosts(db, campaignId);
+  return { total: posts.length, unfinished: posts.filter((p) => checkPost(p).issues.length).length };
 }
 
 /** Generation that has been "running" this long is treated as stuck. */
@@ -94,6 +149,7 @@ async function kitView(c: RouteContext, kit: KitRow) {
     sections: SECTIONS.map((section) => ({ section, items: items.filter((i) => i.section === section) })),
     flagged: items.filter((i) => i.flag).length,
     total: items.length,
+    posts: await postsSummary(c.env.DB, kit.campaign_id),
   };
 }
 
@@ -144,8 +200,12 @@ export const router = new Router()
     const id = intParam(c.params.id, 'campaign');
     const campaign = await getCampaign(c.env.DB, id);
     if (!campaign) throw new HttpError(404, 'Campaign not found.');
-    const [stats, kit] = await Promise.all([listStats(c.env.DB, id), kitForCampaign(c.env.DB, id)]);
-    return json({ campaign, stats, kit, link: campaignLink(campaign, 'general') });
+    const [stats, kit, posts] = await Promise.all([
+      STATISTICS_ENABLED ? listStats(c.env.DB, id) : [],
+      kitForCampaign(c.env.DB, id),
+      postsSummary(c.env.DB, id),
+    ]);
+    return json({ campaign, stats, kit, posts, link: campaignLink(campaign, 'general') });
   })
   .add('PUT', '/api/campaigns/:id', async (c) => {
     const id = intParam(c.params.id, 'campaign');
@@ -161,6 +221,7 @@ export const router = new Router()
 
   // --- Statistics -------------------------------------------------------------
   .add('POST', '/api/campaigns/:id/stats', async (c) => {
+    requireStatistics();
     const admin = requireAdmin(c);
     const campaignId = intParam(c.params.id, 'campaign');
     if (!(await getCampaign(c.env.DB, campaignId))) throw new HttpError(404, 'Campaign not found.');
@@ -174,6 +235,7 @@ export const router = new Router()
     return json({ id: row!.id }, 201);
   })
   .add('PUT', '/api/stats/:id', async (c) => {
+    requireStatistics();
     const admin = requireAdmin(c);
     const id = intParam(c.params.id, 'statistic');
     const s = await readJson(c.request, parseWith(statInput));
@@ -200,6 +262,7 @@ export const router = new Router()
     return json({ ok: true });
   })
   .add('DELETE', '/api/stats/:id', async (c) => {
+    requireStatistics();
     const id = intParam(c.params.id, 'statistic');
     await c.env.DB.prepare('DELETE FROM stats WHERE id = ?').bind(id).run();
     return json({ ok: true });
@@ -284,8 +347,10 @@ export const router = new Router()
       }
       case 'story': {
         const i = await readJson(c.request, parseWith(itemInputs.story));
-        if (i.stat_id !== null && !stats.some((s) => s.id === i.stat_id)) throw new HttpError(400, 'Pick an approved statistic.');
-        body = { stat_id: i.stat_id, hook: fin(i.hook), body: fin(i.body), call_to_action: fin(i.call_to_action) };
+        // A story made before statistics were switched off loses its figure when saved.
+        const statId = STATISTICS_ENABLED ? i.stat_id : null;
+        if (statId !== null && !stats.some((s) => s.id === statId)) throw new HttpError(400, 'Pick an approved statistic.');
+        body = { stat_id: statId, hook: fin(i.hook), body: fin(i.body), call_to_action: fin(i.call_to_action) };
         break;
       }
       case 'email_blurb': {
@@ -295,9 +360,10 @@ export const router = new Router()
       }
     }
 
-    // The guardrail runs on edits too.
+    // The guardrail runs on edits too. With statistics switched off there is nothing
+    // to check a number against, so what an admin writes or keeps is taken as read.
     const texts = itemTexts(item.format, body, variants);
-    const guard = checkTexts(texts, stats);
+    const guard = STATISTICS_ENABLED ? checkTexts(texts, stats) : { ok: true, problems: [] };
     const required = item.format === 'social_post' ? [...variants] : item.format === 'story' ? [texts[0], texts[2]] : texts;
     let flag: ItemFlag | null = null;
     let flagDetail: string | null = null;
@@ -357,6 +423,8 @@ export const router = new Router()
     if (flagged.length) throw new HttpError(409, `Fix the ${flagged.length} flagged item${flagged.length > 1 ? 's' : ''} before approving.`);
     const noImage = items.filter((i) => IMAGE_FORMATS.has(i.format) && !i.image_url);
     if (noImage.length) throw new HttpError(409, 'Some stat cards or stories have no image yet. Save them to render it.');
+    const { unfinished } = await postsSummary(c.env.DB, kit.campaign_id);
+    if (unfinished) throw new HttpError(409, `Finish the ${unfinished} post${unfinished > 1 ? 's' : ''} that still need${unfinished > 1 ? '' : 's'} work in the post builder before approving.`);
     // Sprint 1: approving publishes straight away (status 'approved' is kept for a later send step).
     await c.env.DB.prepare("UPDATE kits SET status = 'live', approved_by = ?, approved_at = ?, updated_at = ? WHERE id = ?")
       .bind(admin.email, now(), now(), kit.id)
@@ -369,6 +437,202 @@ export const router = new Router()
     return json(await kitView(c, (await getKit(c.env.DB, kit.id))!));
   })
 
+  // --- Post builder -------------------------------------------------------------
+  .add('GET', '/api/campaigns/:id/builder', async (c) => {
+    const id = intParam(c.params.id, 'campaign');
+    const campaign = await getCampaign(c.env.DB, id);
+    if (!campaign) throw new HttpError(404, 'Campaign not found.');
+    const [posts, kit] = await Promise.all([listPosts(c.env.DB, id), kitForCampaign(c.env.DB, id)]);
+    const items = kit ? await kitItems(c.env.DB, kit.id) : [];
+    return json({
+      campaign,
+      link: campaignLink(campaign, 'general'),
+      locked: kit?.status === 'live',
+      posts,
+      // The kit's rendered images, offered as post images.
+      kit_images: items.flatMap((i) => {
+        if (!i.image_url || i.flag) return [];
+        const b = i.body as { headline?: string; hook?: string };
+        return [{ item_id: i.id, image_url: i.image_url, label: b.headline ?? b.hook ?? '' }];
+      }),
+    });
+  })
+  .add('POST', '/api/campaigns/:id/posts', async (c) => {
+    const campaignId = intParam(c.params.id, 'campaign');
+    if (!(await getCampaign(c.env.DB, campaignId))) throw new HttpError(404, 'Campaign not found.');
+    await requireEditablePosts(c, campaignId);
+    const input = await readJson(c.request, parseWith(z.object({ copy_of: z.number().int().positive().optional() })));
+    const posts = await listPosts(c.env.DB, campaignId);
+    if (posts.length >= MAX_POSTS) throw new HttpError(409, `A campaign can have up to ${MAX_POSTS} posts.`);
+    const source = input.copy_of === undefined ? null : posts.find((p) => p.id === input.copy_of);
+    if (source === undefined) throw new HttpError(404, 'Post not found.');
+    const last = posts.at(-1);
+
+    // A new post starts with the networks of the one before it.
+    const row = await c.env.DB.prepare(
+      `INSERT INTO campaign_posts (campaign_id, position, networks, per_network, caption, captions, link_url, link_title, link_description, link_site)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    )
+      .bind(
+        campaignId,
+        (last?.position ?? -1) + 1,
+        JSON.stringify(source?.networks ?? last?.networks ?? NETWORKS),
+        source?.per_network ? 1 : 0,
+        source?.caption ?? '',
+        JSON.stringify(source?.captions ?? {}),
+        source?.link?.url ?? null,
+        source?.link?.title ?? null,
+        source?.link?.description ?? null,
+        source?.link?.site ?? null,
+      )
+      .first<{ id: number }>();
+    const ref = { id: row!.id, campaign_id: campaignId };
+
+    // A copy gets its own files, so removing one post never breaks the other.
+    if (source && (mediaUrls(source).length || source.link?.image)) {
+      const copy = async (media: PostMedia | null, tag = ''): Promise<PostMedia | null> => {
+        const url = media ? await copyMedia(c.env, media.url, ref, tag) : null;
+        return url ? { url, type: media!.type } : null;
+      };
+      const own = Object.entries(source.medias) as [Network, PostMedia | null][];
+      const [media, linkImage, ...copies] = await Promise.all([
+        copy(source.media),
+        source.link?.image ? copyMedia(c.env, source.link.image, ref, '-link') : null,
+        ...own.map(([network, m]) => copy(m, `-${network}`)),
+      ]);
+      const medias = Object.fromEntries(own.map(([network], i) => [network, copies[i]]));
+      await c.env.DB.prepare('UPDATE campaign_posts SET media_url = ?, media_type = ?, medias = ?, link_image = ? WHERE id = ?')
+        .bind(media?.url ?? null, media?.type ?? null, JSON.stringify(medias), linkImage, ref.id)
+        .run();
+    } else if (source && Object.keys(source.medias).length) {
+      // Networks set to post without an image keep that choice.
+      await c.env.DB.prepare('UPDATE campaign_posts SET medias = ? WHERE id = ?').bind(JSON.stringify(source.medias), ref.id).run();
+    }
+    return json({ post: await getPost(c.env.DB, ref.id) }, 201);
+  })
+  .add('PUT', '/api/campaigns/:id/posts/order', async (c) => {
+    const campaignId = intParam(c.params.id, 'campaign');
+    await requireEditablePosts(c, campaignId);
+    const { ids } = await readJson(c.request, parseWith(z.object({ ids: z.array(z.number().int().positive()).max(MAX_POSTS) })));
+    const known = new Set((await listPosts(c.env.DB, campaignId)).map((p) => p.id));
+    if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
+      throw new HttpError(409, 'The posts have changed. Reload the builder and try again.');
+    }
+    if (ids.length) {
+      await c.env.DB.batch(ids.map((id, position) => c.env.DB.prepare('UPDATE campaign_posts SET position = ? WHERE id = ?').bind(position, id)));
+    }
+    return json({ ok: true });
+  })
+  .add('PUT', '/api/posts/:id', async (c) => {
+    const post = await loadPost(c, intParam(c.params.id, 'post'));
+    await requireEditablePosts(c, post.campaign_id);
+    const input = await readJson(c.request, parseWith(postInput));
+    // Editing in bulk leaves no per-network text, image or video behind. Per network,
+    // `medias` is left to the media routes: an upload may finish while this request runs.
+    const captions = input.per_network ? pickCaptions(input.captions) : {};
+    await c.env.DB.prepare(
+      `UPDATE campaign_posts SET networks = ?, per_network = ?, caption = ?, captions = ?,${input.per_network ? '' : " medias = '{}',"} updated_at = ? WHERE id = ?`,
+    )
+      .bind(JSON.stringify(orderNetworks(input.networks)), input.per_network ? 1 : 0, input.caption, JSON.stringify(captions), now(), post.id)
+      .run();
+    if (!input.per_network) await deleteMedia(c.env, ...Object.values(post.medias).map((m) => m?.url));
+    return json({ post: await getPost(c.env.DB, post.id) });
+  })
+  .add('DELETE', '/api/posts/:id', async (c) => {
+    const post = await loadPost(c, intParam(c.params.id, 'post'));
+    await requireEditablePosts(c, post.campaign_id);
+    await c.env.DB.prepare('DELETE FROM campaign_posts WHERE id = ?').bind(post.id).run();
+    await deleteMedia(c.env, ...mediaUrls(post), post.link?.image);
+    return json({ ok: true });
+  })
+  // Image or video. The body is the file itself (its content type says which), or
+  // JSON naming one of the kit's rendered images to copy. With ?network=x it becomes
+  // that network's own; without, the one every network shares.
+  .add('POST', '/api/posts/:id/media', async (c) => {
+    const post = await loadPost(c, intParam(c.params.id, 'post'));
+    await requireEditablePosts(c, post.campaign_id);
+    const network = mediaNetwork(c);
+    const tag = network ? `-${network}` : '';
+    let media: PostMedia;
+    if ((c.request.headers.get('content-type') ?? '').includes('application/json')) {
+      const { from_item } = await readJson(c.request, parseWith(z.object({ from_item: z.number().int().positive() })));
+      const item = await getItem(c.env.DB, from_item);
+      const kit = item ? await getKit(c.env.DB, item.kit_id) : null;
+      if (!item?.image_url || kit?.campaign_id !== post.campaign_id) throw new HttpError(400, "Pick an image from this campaign's kit.");
+      const url = await copyMedia(c.env, item.image_url, post, tag);
+      if (!url) throw new HttpError(404, 'That kit image is no longer there. Reload the builder.');
+      media = { url, type: 'image' };
+    } else {
+      const stored = await storeUpload(c.env, c.request, post, tag);
+      media = { url: stored.url, type: stored.kind.type };
+    }
+    if (network) {
+      await c.env.DB.prepare('UPDATE campaign_posts SET medias = ?, updated_at = ? WHERE id = ?')
+        .bind(JSON.stringify({ ...post.medias, [network]: media }), now(), post.id)
+        .run();
+      await deleteMedia(c.env, post.medias[network]?.url);
+    } else {
+      await c.env.DB.prepare('UPDATE campaign_posts SET media_url = ?, media_type = ?, updated_at = ? WHERE id = ?')
+        .bind(media.url, media.type, now(), post.id)
+        .run();
+      await deleteMedia(c.env, post.media?.url);
+    }
+    return json({ post: await getPost(c.env.DB, post.id) });
+  })
+  // Without ?network: remove the shared image or video. With it: that network posts
+  // without one, or with &shared=1 goes back to the shared one.
+  .add('DELETE', '/api/posts/:id/media', async (c) => {
+    const post = await loadPost(c, intParam(c.params.id, 'post'));
+    await requireEditablePosts(c, post.campaign_id);
+    const network = mediaNetwork(c);
+    if (network) {
+      const medias = { ...post.medias };
+      // "None" is only worth storing when there is a shared file to differ from.
+      if (c.url.searchParams.has('shared') || !post.media) delete medias[network];
+      else medias[network] = null;
+      await c.env.DB.prepare('UPDATE campaign_posts SET medias = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(medias), now(), post.id).run();
+      await deleteMedia(c.env, post.medias[network]?.url);
+    } else {
+      // A network set to "none" now matches the shared (empty) choice, so that note goes too.
+      const medias = Object.fromEntries(Object.entries(post.medias).filter(([, m]) => m !== null));
+      await c.env.DB.prepare('UPDATE campaign_posts SET media_url = NULL, media_type = NULL, medias = ?, updated_at = ? WHERE id = ?')
+        .bind(JSON.stringify(medias), now(), post.id)
+        .run();
+      await deleteMedia(c.env, post.media?.url);
+    }
+    return json({ post: await getPost(c.env.DB, post.id) });
+  })
+  // The link in a post's text: read the page's title, description and picture.
+  // A page that can't be read still becomes the post's link, with its host name only.
+  .add('POST', '/api/posts/:id/link', async (c) => {
+    const post = await loadPost(c, intParam(c.params.id, 'post'));
+    await requireEditablePosts(c, post.campaign_id);
+    const input = await readJson(c.request, parseWith(z.object({ url: z.string().trim().min(1).max(2000) })));
+    const url = publicHttpUrl(input.url);
+    if (!url) throw new HttpError(400, 'That link is not a public web address.');
+    const meta = await fetchLinkMeta(url);
+    const picture = meta.imageUrl ? await fetchLinkImage(meta.imageUrl) : null;
+    const image = picture ? await storeBytes(c.env, picture.bytes, picture.kind, post, '-link') : null;
+    await c.env.DB.prepare(
+      'UPDATE campaign_posts SET link_url = ?, link_title = ?, link_description = ?, link_image = ?, link_site = ?, updated_at = ? WHERE id = ?',
+    )
+      .bind(input.url, meta.title, meta.description, image, meta.site, now(), post.id)
+      .run();
+    await deleteMedia(c.env, post.link?.image);
+    return json({ post: await getPost(c.env.DB, post.id) });
+  })
+  .add('DELETE', '/api/posts/:id/link', async (c) => {
+    const post = await loadPost(c, intParam(c.params.id, 'post'));
+    await requireEditablePosts(c, post.campaign_id);
+    await c.env.DB.prepare(
+      'UPDATE campaign_posts SET link_url = NULL, link_title = NULL, link_description = NULL, link_image = NULL, link_site = NULL, updated_at = ? WHERE id = ?',
+    )
+      .bind(now(), post.id)
+      .run();
+    await deleteMedia(c.env, post.link?.image);
+    return json({ post: await getPost(c.env.DB, post.id) });
+  })
+
   // --- Public kit page (no login) ---------------------------------------------
   .add(
     'GET',
@@ -377,7 +641,11 @@ export const router = new Router()
       const kit = await getKitByCode(c.env.DB, c.params.code);
       if (!kit || kit.status !== 'live') throw new HttpError(404, 'This kit is not available.');
       const campaign = (await getCampaign(c.env.DB, kit.campaign_id))!;
-      const [items, stats] = await Promise.all([kitItems(c.env.DB, kit.id), approvedStats(c.env.DB, kit.campaign_id)]);
+      const [items, stats, posts] = await Promise.all([
+        kitItems(c.env.DB, kit.id),
+        approvedStats(c.env.DB, kit.campaign_id),
+        listPosts(c.env.DB, kit.campaign_id),
+      ]);
       const statById = new Map(stats.map((s) => [s.id, s]));
       const publicItem = (i: Item) => ({
         id: i.id,
@@ -396,6 +664,14 @@ export const router = new Router()
         sections: SECTIONS.map((section) => ({ section, items: items.filter((i) => i.section === section && !i.flag).map(publicItem) })).filter(
           (s) => s.items.length,
         ),
+        // Posts from the builder. Approval needs every post finished; this keeps an unfinished one out regardless.
+        posts: posts.flatMap((post) => {
+          const check = checkPost(post);
+          if (check.issues.length) return [];
+          const link = post.link && { url: post.link.url, title: post.link.title, site: post.link.site };
+          const networks = check.texts.map((t) => ({ network: t.network, text: t.text, visual: postVisual(post, t.network) }));
+          return [{ id: post.id, link, networks }];
+        }),
       });
     },
     { auth: false },

@@ -1,6 +1,15 @@
 // Shared domain types for the Worker. Kept free of Cloudflare runtime imports so
 // unit tests can load them under Node.
 
+/**
+ * The approved-statistics feature: the statistics panel, stat cards, {{stat:N}}
+ * placeholders and the sources shown with them. Switched off for now. While it is
+ * off no statistic reaches Claude, the kit or the page, so Claude is told to write
+ * no figures at all. Set this to true to bring the whole feature back; the data
+ * and the guardrail are untouched.
+ */
+export const STATISTICS_ENABLED: boolean = false;
+
 export const SECTIONS = ['Arguments', 'Statistics', 'Social posts', 'Stories', 'Email'] as const;
 export type Section = (typeof SECTIONS)[number];
 

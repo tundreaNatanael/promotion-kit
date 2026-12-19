@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { api, type Admin } from '../api';
 import { BrandMark } from '../components/Brand';
 
@@ -7,6 +7,8 @@ export function AdminLayout() {
   const [admin, setAdmin] = useState<Admin | null | undefined>(undefined);
   const navigate = useNavigate();
   const location = useLocation();
+  // The post builder is a workspace: it fills the window and scrolls inside its own panels.
+  const workspace = useMatch('/admin/campaigns/:id/builder') !== null;
 
   useEffect(() => {
     api<{ admin: Admin | null }>('/auth/me')
@@ -23,7 +25,7 @@ export function AdminLayout() {
   if (admin === null) return null;
 
   return (
-    <div className="admin">
+    <div className={`admin${workspace ? ' is-workspace' : ''}`}>
       <header className="admin-bar">
         <Link to="/admin" className="admin-brand">
           <BrandMark size={28} />
@@ -43,7 +45,7 @@ export function AdminLayout() {
           </button>
         </div>
       </header>
-      <main className="admin-main">
+      <main className={`admin-main${workspace ? ' is-workspace' : ''}`}>
         <Outlet context={admin} />
       </main>
     </div>
