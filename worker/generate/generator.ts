@@ -43,7 +43,7 @@ Message from the hospice: ${campaign.message}${dates ? `\nDates: ${dates}` : ''}
 </campaign>
 
 <audience>
-General supporters: volunteers, staff, families and friends of the hospice. Use warm, plain English and short sentences, so any supporter could post the text as their own. Avoid jargon, guilt and pressure. Use at most one emoji per piece, and only where it feels natural.
+General supporters: volunteers, staff, families and friends of the hospice. Write in the language of the campaign message above: if the message is in Romanian, everything you write is in Romanian (every caption, headline, subject, story and hashtag), and never in English. Use warm, plain, everyday words and short sentences, so any supporter could post the text as their own. Avoid jargon, guilt and pressure. Use at most one emoji per piece, and only where it feels natural.
 </audience>
 
 <approved_statistics>
@@ -51,7 +51,7 @@ ${statLines}
 </approved_statistics>
 
 Rules for figures. They are strict, because a wrong figure published under the hospice's name does real harm:
-- Never write a number yourself: no digits, no number words (such as "seven", "dozens" or "half"), no percentages, years or dates.${
+- Never write a number yourself: no digits, no number words in any language (such as "seven", "dozens" or "half", or in Romanian "șapte", "zeci" or "jumătate"), no percentages, years or dates.${
     stats.length
       ? `
 - The only figures allowed are the approved statistics above, and you include those only by writing their placeholder exactly as shown, for example {{stat:${stats[0].id}}}.

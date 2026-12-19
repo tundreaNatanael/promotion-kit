@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { FORMATS, type GenerationContext } from '../worker/generate/formats';
-import { generateFormat, type ClaudeCaller, type ClaudeOutcome, type ClaudeRequest } from '../worker/generate/generator';
+import { generateFormat, systemPrompt, type ClaudeCaller, type ClaudeOutcome, type ClaudeRequest } from '../worker/generate/generator';
 import type { ApprovedStat, FormatKey } from '../worker/types';
 
 const STATS: ApprovedStat[] = [
@@ -140,5 +140,23 @@ describe('generateFormat', () => {
     expect(r.items[0].variants).toHaveLength(5);
     expect(r.items[0].body).toEqual({ hashtags: ['#CareAtHome', '#HospiceCare'] });
     expect(r.items[0].statIds).toEqual([3]);
+  });
+});
+
+describe('systemPrompt language', () => {
+  const romanian: GenerationContext = {
+    ...CTX,
+    campaign: { ...CTX.campaign, name: 'Acasă, lângă cei dragi', message: 'Ajută-ne să îngrijim mai mulți oameni acasă.' },
+  };
+
+  it('tells Claude to write in the language of the campaign message, not English', () => {
+    const prompt = systemPrompt(romanian);
+    expect(prompt).toMatch(/language of the campaign message/);
+    expect(prompt).toMatch(/never in English/);
+    expect(prompt).not.toMatch(/plain English/);
+  });
+
+  it('still carries the campaign text as the hospice wrote it', () => {
+    expect(systemPrompt(romanian)).toContain('Ajută-ne să îngrijim mai mulți oameni acasă.');
   });
 });

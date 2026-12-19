@@ -104,6 +104,86 @@ describe('extractNumbers', () => {
   });
 });
 
+describe('Romanian number words', () => {
+  it('reads number words with or without diacritics', () => {
+    expect(norms('Trei din zece, șapte, sapte, şapte, opt oameni, nouă zile')).toEqual(['3', '10', '7', '7', '7', '8', '9']);
+  });
+
+  it('reads "tens și unit" as one number', () => {
+    expect(norms('douăzeci și cinci de familii, nouăzeci și nouă, treizeci și unu')).toEqual(['25', '99', '31']);
+  });
+
+  it('reads fractions, scale and quantity words', () => {
+    expect(norms('jumătate dintre îngrijitori, o sută de voluntari, sute de familii, zeci, mii, două milioane, jumatate')).toEqual([
+      'word:jumătate',
+      '100',
+      'word:sute',
+      'word:zeci',
+      'word:mii',
+      '2',
+      'word:milioane',
+      'word:jumătate',
+    ]);
+  });
+
+  it('reads "o mie" as 1000 but not "mie" meaning "to me"', () => {
+    expect(norms('o mie de oameni')).toEqual(['1000']);
+    expect(norms('Mie îmi pasă de ei.')).toEqual([]);
+  });
+
+  it('does not count words that only look like numbers', () => {
+    // a new campaign / the new team / the second day / percent
+    expect(norms('O nouă campanie începe, iar noua echipă e aici. În a doua zi ajutăm. Procentul la sută.')).toEqual([]);
+    expect(norms('You can opt in or opt out of updates.')).toEqual([]);
+  });
+
+  it('does not count ordinary Romanian prose', () => {
+    expect(norms('Ajută-ne să îngrijim mai mulți oameni acasă. Fiecare gest contează, un om, o clipă.')).toEqual([]);
+  });
+
+  describe('against approved statistics', () => {
+    const RO_STATS: ApprovedStat[] = [
+      {
+        id: 11,
+        claim: '[SAMPLE] Șapte din zece oameni preferă să fie îngrijiți acasă',
+        value: '7 din 10',
+        source_title: '[SAMPLE] Sondaj',
+        source_url: null,
+      },
+      { id: 12, claim: '[SAMPLE] 25 de familii au primit ajutor', value: '25', source_title: '[SAMPLE] Raport', source_url: null },
+    ];
+
+    it('rejects a number spelled out in Romanian that no approved statistic has', () => {
+      const r = checkTexts(['Trei familii din zece au nevoie de ajutor.'], RO_STATS);
+      expect(r.ok).toBe(false);
+      expect(r.problems).toHaveLength(1);
+      expect(r.problems[0]).toMatch(/^"Trei" is not in an approved statistic/);
+    });
+
+    it('accepts a number word that an approved statistic has, in words or digits', () => {
+      expect(checkTexts(['Șapte din zece oameni, adică 7 din 10.'], RO_STATS).ok).toBe(true);
+      expect(checkTexts(['Douăzeci și cinci de familii, sau 25.'], RO_STATS).ok).toBe(true);
+    });
+
+    it('rejects a compound that adds up to a different number', () => {
+      const r = checkTexts(['Treizeci și cinci de familii.'], RO_STATS);
+      expect(r.ok).toBe(false);
+      expect(r.problems[0]).toMatch(/^"Treizeci și cinci" is not in an approved statistic/);
+    });
+
+    it('catches numbers typed without diacritics when there are no approved statistics', () => {
+      const r = checkTexts(['Sapte familii, jumatate dintre ele.'], []);
+      expect(r.ok).toBe(false);
+      expect(r.problems).toHaveLength(2);
+    });
+
+    it('passes ordinary Romanian prose and English prose', () => {
+      expect(checkTexts(['Ajută-ne să îngrijim mai mulți oameni acasă. O nouă campanie începe.'], RO_STATS).ok).toBe(true);
+      expect(checkTexts(['You can opt in or opt out of updates.'], RO_STATS).ok).toBe(true);
+    });
+  });
+});
+
 describe('allowedNumbers', () => {
   it('collects numbers from claim, value and source title', () => {
     const allowed = allowedNumbers(STATS);

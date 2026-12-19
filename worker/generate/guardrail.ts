@@ -7,7 +7,8 @@
 //
 // "Number" is read broadly: digits (12, 1,200, 4.5, 2nd, #Hospice2027), number
 // words ("seven", "twenty-five", "hundred"), fraction and magnitude words ("half",
-// "thousands") and numeric symbols such as "½". The word "one" is not counted:
+// "thousands") and numeric symbols such as "½". Number words are read in English and
+// Romanian ("șapte", "douăzeci și cinci", "jumătate"). The word "one" is not counted:
 // it is too common in ordinary prose ("one tap", "no one") to treat as a figure.
 // Digits inside URLs are ignored, because links are not claims.
 
@@ -77,6 +78,41 @@ const QUANTITY_WORDS = new Set([
   'half', 'halves', 'quarter', 'quarters', 'dozens', 'hundreds', 'thousands', 'millions', 'billions',
 ]);
 
+// Romanian. Claude writes in the language of the campaign message, so a number spelled out
+// in Romanian must be caught like an English one. Diacritics are optional ("șapte" or
+// "sapte"), because admins often type without them. "unu"/"una" and the articles "un"/"o"
+// are not counted on their own, like "one" in English.
+const RO_UNITS: Record<string, number> = {
+  doi: 2, două: 2, trei: 3, patru: 4, cinci: 5, șase: 6, șapte: 7, opt: 8, nouă: 9, zece: 10,
+  unsprezece: 11, doisprezece: 12, douăsprezece: 12, treisprezece: 13, paisprezece: 14,
+  cincisprezece: 15, șaisprezece: 16, șaptesprezece: 17, optsprezece: 18, nouăsprezece: 19,
+};
+const RO_TENS: Record<string, number> = {
+  douăzeci: 20, treizeci: 30, patruzeci: 40, cincizeci: 50, șaizeci: 60, șaptezeci: 70, optzeci: 80, nouăzeci: 90,
+};
+const RO_SCALE: Record<string, number> = { sută: 100, milion: 1_000_000, miliard: 1_000_000_000, duzină: 12 };
+const RO_QUANTITY = [
+  'jumătate', 'jumătăți', 'sfert', 'sferturi', 'treime', 'treimi', 'sute', 'mii', 'milioane', 'miliarde', 'zeci', 'duzini',
+];
+const RO_ONES = new Set(['unu', 'una', 'unul']); // only inside "douăzeci și unu"
+const RO_AND = new Set(['și', 'si']);
+
+/** Lower case, with the cedilla letters (ş ţ) turned into the correct comma letters (ș ț). */
+const roCanon = (word: string) => word.toLowerCase().replace(/ş/g, 'ș').replace(/ţ/g, 'ț');
+const stripMarks = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '');
+
+/** Romanian number word (with and without diacritics) to its comparison form. */
+const RO_NORMS = new Map<string, string>();
+function addRomanian(word: string, norm: string, withoutMarks = true): void {
+  RO_NORMS.set(word, norm);
+  if (withoutMarks) RO_NORMS.set(stripMarks(word), norm);
+}
+// "noua" without its "ă" is mostly "the new" (noua campanie), so only "nouă" counts.
+for (const [w, n] of Object.entries(RO_UNITS)) addRomanian(w, String(n), w !== 'nouă');
+for (const [w, n] of Object.entries(RO_TENS)) addRomanian(w, String(n));
+for (const [w, n] of Object.entries(RO_SCALE)) addRomanian(w, String(n));
+for (const w of RO_QUANTITY) addRomanian(w, `word:${w}`);
+
 /** A number found in text: what was written, and the form used for comparison. */
 export interface NumberToken {
   raw: string;
@@ -117,22 +153,80 @@ function digitTokens(text: string): NumberToken[] {
   return out;
 }
 
+type WordMatch = RegExpMatchArray;
+
+/** The text between two words is only spaces: they sit side by side in one sentence. */
+function sideBySide(text: string, a: WordMatch, b: WordMatch): boolean {
+  return /^[ \t\u00a0]+$/.test(text.slice((a.index ?? 0) + a[0].length, b.index ?? 0));
+}
+
+/** The word right before words[i], lower case, or "" when there is none in the same sentence. */
+function previousWord(text: string, words: WordMatch[], i: number): string {
+  if (i === 0 || !sideBySide(text, words[i - 1], words[i])) return '';
+  return words[i - 1][0].toLowerCase().split(/[-\u2010\u2011]/).pop() ?? '';
+}
+
+/** douăzeci și cinci: a Romanian tens word, "și", then a unit, read as one number (25). */
+function romanianTensAndUnit(text: string, words: WordMatch[], i: number): NumberToken | null {
+  const [tensWord, andWord, unitWord] = [words[i], words[i + 1], words[i + 2]];
+  if (!andWord || !unitWord || !sideBySide(text, tensWord, andWord) || !sideBySide(text, andWord, unitWord)) return null;
+  const tens = RO_NORMS.get(roCanon(tensWord[0]));
+  if (!tens || !/^[2-9]0$/.test(tens) || !RO_AND.has(roCanon(andWord[0]))) return null;
+  const unitText = roCanon(unitWord[0]);
+  const unit = RO_ONES.has(unitText) ? '1' : RO_NORMS.get(unitText);
+  if (!unit || !/^[1-9]$/.test(unit)) return null;
+  const index = tensWord.index ?? 0;
+  const end = (unitWord.index ?? 0) + unitWord[0].length;
+  return { raw: text.slice(index, end), norm: String(Number(tens) + Number(unit)), index };
+}
+
+/**
+ * The comparison form of one Romanian number word, or undefined. A few words are only numbers
+ * in some company, and the rest of the time they are ordinary words:
+ * "o nouă campanie" (a new one), "a doua zi" (the second), "mie" ("o mie" is 1000, otherwise
+ * it is "to me"), "la sută" (percent), and the English "opt in".
+ */
+function romanianNorm(part: string, prev: string, next: string): string | undefined {
+  const w = roCanon(part);
+  if (w === 'nouă' && prev === 'o') return undefined;
+  if (w === 'doua' && prev === 'a') return undefined;
+  if (w === 'mie') return prev === 'o' ? '1000' : undefined;
+  if ((w === 'sută' || w === 'suta') && prev === 'la') return undefined;
+  if (w === 'opt' && /^(in|out|for|to|into)$/.test(next)) return undefined;
+  return RO_NORMS.get(w);
+}
+
 function wordTokens(text: string): NumberToken[] {
   const out: NumberToken[] = [];
-  for (const m of text.matchAll(/\p{L}+(?:[-\u2010\u2011]\p{L}+)*/gu)) {
-    const raw = m[0];
-    const index = m.index ?? 0;
+  const words = [...text.matchAll(/\p{L}+(?:[-\u2010\u2011]\p{L}+)*/gu)];
+  for (let i = 0; i < words.length; i++) {
+    const raw = words[i][0];
+    const index = words[i].index ?? 0;
     const parts = raw.toLowerCase().split(/[-\u2010\u2011]/);
     // twenty-five, ninety-nine
     if (parts.length === 2 && parts[0] in TENS_WORDS && parts[1] in UNIT_WORDS && UNIT_WORDS[parts[1]] < 10) {
       out.push({ raw, norm: String(TENS_WORDS[parts[0]] + UNIT_WORDS[parts[1]]), index });
       continue;
     }
-    for (const part of parts) {
+    // douăzeci și cinci
+    const combined = romanianTensAndUnit(text, words, i);
+    if (combined) {
+      out.push(combined);
+      i += 2;
+      continue;
+    }
+    const following = i + 1 < words.length && sideBySide(text, words[i], words[i + 1]) ? words[i + 1][0].toLowerCase() : '';
+    let prev = previousWord(text, words, i);
+    for (const [k, part] of parts.entries()) {
       if (part in UNIT_WORDS) out.push({ raw, norm: String(UNIT_WORDS[part]), index });
       else if (part in TENS_WORDS) out.push({ raw, norm: String(TENS_WORDS[part]), index });
       else if (part in SCALE_WORDS) out.push({ raw, norm: String(SCALE_WORDS[part]), index });
       else if (QUANTITY_WORDS.has(part)) out.push({ raw, norm: `word:${part}`, index });
+      else {
+        const norm = romanianNorm(part, prev, k + 1 < parts.length ? parts[k + 1] : following);
+        if (norm) out.push({ raw, norm, index });
+      }
+      prev = part;
     }
   }
   return out;
