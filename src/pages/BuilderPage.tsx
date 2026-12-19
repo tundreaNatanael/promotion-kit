@@ -585,7 +585,7 @@ export function BuilderPage() {
             <button type="button" role="tab" aria-selected={panel.tab === 'previews'} className={panel.tab === 'previews' ? 'is-on' : ''} onClick={() => openPanel('previews')}>
               Post previews
             </button>
-            <button type="button" className="icon-btn side-close" onClick={() => setPanel((p) => ({ ...p, open: false }))} aria-label="Hide the panel" title="Hide">
+            <button type="button" className="icon-btn side-close" onClick={() => setPanel((p) => ({ ...p, open: false }))} aria-label="Hide the panel" data-tip="Hide panel">
               <Icon name="close" size={16} />
             </button>
           </div>

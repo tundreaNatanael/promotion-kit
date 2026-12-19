@@ -112,7 +112,7 @@ function DragHandle({ number, reorder, onMove, card }: { number: number; reorder
       tabIndex={0}
       draggable
       aria-label={`Move post ${number}. Drag it, or use the up and down arrow keys.`}
-      title="Drag to reorder"
+      data-tip="Drag to reorder"
       onKeyDown={onKeyDown}
       onDragStart={(e) => reorder.start(e, card())}
       onDragEnd={reorder.end}
@@ -320,7 +320,7 @@ export function PostCard(props: Props) {
             <NetworkIcon key={n} network={n} size={16} />
           ))}
         </span>
-        <button type="button" className="icon-btn" onClick={props.onToggle} aria-expanded={false} aria-label={`Open post ${number}`} title="Open">
+        <button type="button" className="icon-btn" onClick={props.onToggle} aria-expanded={false} aria-label={`Open post ${number}`} data-tip="Open post">
           <Icon name="chevron" size={18} />
         </button>
       </article>
@@ -365,7 +365,7 @@ export function PostCard(props: Props) {
               <Icon name={post.per_network ? 'layers' : 'split'} size={16} />
               {post.per_network ? 'Edit all posts in bulk' : 'Customise per network'}
             </button>
-            <button type="button" className="icon-btn" onClick={props.onToggle} aria-expanded aria-label={`Fold post ${number}`} title="Fold">
+            <button type="button" className="icon-btn" onClick={props.onToggle} aria-expanded aria-label={`Fold post ${number}`} data-tip="Fold post">
               <span className="flip">
                 <Icon name="chevron" size={18} />
               </span>
@@ -376,7 +376,7 @@ export function PostCard(props: Props) {
         {post.per_network && (
           <div className="ed-top">
             <div className="seg" role="tablist" aria-label="What to edit">
-              <button type="button" role="tab" aria-selected={scope === 'all'} className={scope === 'all' ? 'is-on' : ''} onClick={() => props.onScope('all')} title="All networks">
+              <button type="button" role="tab" aria-selected={scope === 'all'} className={scope === 'all' ? 'is-on' : ''} onClick={() => props.onScope('all')} data-tip="All networks">
                 <Icon name="layers" size={18} />
                 <span className="seg-label">All</span>
               </button>
@@ -391,7 +391,7 @@ export function PostCard(props: Props) {
                     aria-label={`${NETWORK_SPEC[n].label}${own ? ', customised' : ''}`}
                     className={n === scope ? 'is-on' : ''}
                     onClick={() => props.onScope(n)}
-                    title={`${NETWORK_SPEC[n].label}${own ? ' (customised)' : ''}`}
+                    data-tip={`${NETWORK_SPEC[n].label}${own ? ' (customised)' : ''}`}
                   >
                     <NetworkIcon network={n} size={18} />
                     {own && <span className="seg-dot" />}
@@ -516,7 +516,7 @@ export function PostCard(props: Props) {
                 )}
               </div>
               {!locked && !linkBusy && (
-                <button type="button" className="icon-btn" onClick={props.onRefreshLink} aria-label="Read the linked page again" title="Read the page again">
+                <button type="button" className="icon-btn" onClick={props.onRefreshLink} aria-label="Read the linked page again" data-tip="Read the page again">
                   <Icon name="refresh" size={16} />
                 </button>
               )}
@@ -537,11 +537,11 @@ export function PostCard(props: Props) {
                 onClick={() => fileRef.current?.click()}
                 disabled={locked || mediaBusy}
                 aria-label={`${media ? 'Replace the' : 'Add an'} image or video${where ? ` for ${where}` : ''}`}
-                title={`${media ? 'Replace the' : 'Add an'} image or video${where ? ` for ${where}` : ''} (images up to ${megabytes(MAX_MEDIA_BYTES.image)} MB, videos up to ${megabytes(MAX_MEDIA_BYTES.video)} MB)`}
+                data-tip={media ? 'Replace image or video' : 'Add image or video'}
               >
                 <Icon name="image" size={20} />
               </button>
-              <button type="button" className="icon-btn" onClick={props.onOpenLibrary} disabled={locked} aria-label="Use a kit image" title="Use a kit image">
+              <button type="button" className="icon-btn" onClick={props.onOpenLibrary} disabled={locked} aria-label="Use a kit image" data-tip="Use a kit image">
                 <Icon name="images" size={20} />
               </button>
               <span className="tool-sep" aria-hidden="true" />
@@ -551,22 +551,22 @@ export function PostCard(props: Props) {
                 onClick={() => campaignLink && insert(campaignLink)}
                 disabled={locked || !campaignLink || text.includes(campaignLink)}
                 aria-label="Add the campaign link"
-                title={
+                data-tip={
                   !campaignLink
-                    ? 'The campaign has no landing page yet'
+                    ? 'No landing page yet'
                     : text.includes(campaignLink)
-                      ? 'The campaign link is in the text'
-                      : 'Add the campaign link, with its tracking tags'
+                      ? 'Campaign link is in the text'
+                      : 'Add the campaign link'
                 }
               >
                 <Icon name="link" size={20} />
               </button>
               <NetworksButton post={post} locked={locked} onChange={onChange} />
-              <button type="button" className="icon-btn" onClick={props.onDuplicate} disabled={locked} aria-label={`Duplicate post ${number}`} title="Duplicate post">
+              <button type="button" className="icon-btn" onClick={props.onDuplicate} disabled={locked} aria-label={`Duplicate post ${number}`} data-tip="Duplicate post">
                 <Icon name="copy" size={20} />
               </button>
             </div>
-            <button type="button" className="icon-btn is-danger" onClick={props.onDelete} disabled={locked} aria-label={`Remove post ${number}`} title="Remove post">
+            <button type="button" className="icon-btn is-danger" onClick={props.onDelete} disabled={locked} aria-label={`Remove post ${number}`} data-tip="Remove post">
               <Icon name="trash" size={20} />
             </button>
           </div>

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "promotion-kit",
-  // Pinned to the personal Cloudflare account (Tundrea.natanael@gmail.com's Account),
+  // Pinned to the personal Cloudflare account,
   // so no Wrangler command can create or deploy anything in another account.
   "account_id": "1d5c76404cc815b2a4b5d4a296073d94",
   "main": "worker/index.ts",

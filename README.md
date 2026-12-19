@@ -114,7 +114,7 @@ test/                        guardrail, generation-flow, post-rule and link-read
 
 ## For the Wrangler session (deploying)
 
-Wrangler is logged in, and `wrangler.jsonc` pins `account_id` to the personal account (*Tundrea.natanael@gmail.com's Account*). No remote resources exist yet. To deploy:
+Wrangler is logged in, and `wrangler.jsonc` pins `account_id` to the personal account. No remote resources exist yet. To deploy:
 
 1. `npx wrangler d1 create promotion-kit`, then put the printed `database_id` in `wrangler.jsonc`. The current all-zeros value is a local placeholder.
 2. `npx wrangler d1 migrations apply DB --remote`. Run it again after pulling a change that adds a migration: the post builder needs `0002_campaign_posts.sql` and `0003_post_network_media.sql`.

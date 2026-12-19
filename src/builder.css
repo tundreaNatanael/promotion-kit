@@ -321,6 +321,52 @@ a.fact:hover {
   outline: 2px solid var(--plum);
   outline-offset: 1px;
 }
+/* Hover labels for the buttons that are only an icon. */
+.bld [data-tip] {
+  position: relative;
+}
+.bld [data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 30;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 3px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.bld [data-tip]:hover::after,
+.bld [data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.25s;
+}
+.bld .side-close[data-tip] {
+  position: absolute;
+}
+.bld .side-close[data-tip]::after {
+  left: auto;
+  right: 0;
+  transform: translate(0, 3px);
+}
+.bld .side-close[data-tip]:hover::after,
+.bld .side-close[data-tip]:focus-visible::after {
+  transform: none;
+}
+@media (hover: none) {
+  .bld [data-tip]::after {
+    display: none;
+  }
+}
 .icon-btn {
   display: inline-grid;
   place-items: center;
@@ -345,10 +391,12 @@ a.fact:hover {
   color: var(--danger);
 }
 .icon-btn:disabled {
-  opacity: 0.35;
   cursor: default;
 }
-.icon-btn.is-on:disabled {
+.icon-btn:disabled svg {
+  opacity: 0.35;
+}
+.icon-btn.is-on:disabled svg {
   opacity: 1;
 }
 
